@@ -1,13 +1,17 @@
 -- ============================================================
--- 住院病历助手（Inpatient EMR Assistant）数据库脚本 v1.4（含重发住院号、门诊双轨病历与医生问病）
+-- 住院病历助手（Inpatient EMR Assistant）数据库脚本 v1.5（含重发住院号、门诊双轨病历、医生问病与门诊医生任务）
 -- Schema: inpatient_emr   MySQL 8.0+ / InnoDB / utf8mb4
--- 生成日期: 2026-12-21  |  Version: 1.4
--- 表数量: 39 张（v1.0 的 31 张 + v1.1 新增 7 张 + v1.4 新增 consultation_record 1 张；已对齐 Flyway V1~V4）
+-- 生成日期: 2026-12-21  |  Version: 1.5
+-- 表数量: 40 张（v1.0 的 31 张 + v1.1 新增 7 张 + v1.4 新增 consultation_record + v1.5 新增 prescription；已对齐 Flyway V1~V5）
 -- v1.4 增量内容（累计 v1.3 -> v1.4）:
 --   1. inpatient_encounter（V2）：移除 uk_encounter_application，改普通索引 idx_encounter_application（支持作废重发住院号）；
 --   2. emr_record（V3）：encounter_id 改为可空，新增 emr_category / registration_id 及门诊唯一与查询索引，支持住院/门诊双轨电子病历；
 --   3. consultation_record（V4）：新增第 39 张表医生问病记录，门诊 registration_id / 住院 encounter_id 各自唯一，不存患者姓名与证件号；
 --   4. emr_ai_generation / ai_context_snapshot（V4）：encounter_id 改为可空，新增 emr_category / registration_id / consultation_id 及索引。
+-- v1.5 增量内容（Flyway V5）:
+--   1. inpatient_order 扩展为住院/门诊共用医生医嘱/申请单：新增 case_type、registration_id、检查/检验上下文和缴费摘要字段；
+--   2. prescription：新增第 40 张表（处方头表，处方明细复用 order_item）。
+-- 叫号、签到与缴费不新建沈组表：签到/叫号调用余组 registration 与 R020/R024/叫号接口，缴费调用公共 PAY-C01~03。
 -- 注意:
 --   - 本 schema 由住院病历助手模块独占；患者、员工、药房、LIS/PACS、
 --     财务等共享域只保存逻辑 ID，不建立跨域外键，不允许跨库 JOIN。
@@ -289,18 +293,28 @@ CREATE TABLE IF NOT EXISTS `ai_recommendation` (
 
 CREATE TABLE IF NOT EXISTS `inpatient_order` (
   `id` BIGINT NOT NULL COMMENT '主键ID（服务生成）',
-  `order_no` VARCHAR(32) NOT NULL COMMENT '医嘱号',
-  `encounter_id` BIGINT NOT NULL COMMENT '住院记录ID',
+  `order_no` VARCHAR(32) NOT NULL COMMENT '医嘱号/申请单号',
+  `case_type` VARCHAR(16) NOT NULL DEFAULT 'INPATIENT' COMMENT '病例类型：INPATIENT/OUTPATIENT',
+  `encounter_id` BIGINT NULL COMMENT '住院记录ID（住院必填；门诊为空）',
+  `registration_id` BIGINT NULL COMMENT '门诊挂号ID（门诊必填）',
   `doctor_id` BIGINT NOT NULL COMMENT '开立医生ID',
-  `order_type` VARCHAR(16) NOT NULL COMMENT '类型：LONG/STAT/PRN',
-  `status` VARCHAR(16) NOT NULL DEFAULT 'DRAFT' COMMENT '状态：DRAFT/PENDING_VERIFY/ACTIVE/RETURNED/STOPPED/COMPLETED/CANCELLED',
+  `order_type` VARCHAR(16) NOT NULL COMMENT '类型：LONG/STAT/PRN/ONCE',
+  `status` VARCHAR(16) NOT NULL DEFAULT 'DRAFT' COMMENT '状态：DRAFT/PENDING_PAYMENT/PENDING_VERIFY/ACTIVE/RETURNED/STOPPED/COMPLETED/CANCELLED',
   `source` VARCHAR(16) NOT NULL DEFAULT 'MANUAL' COMMENT '来源：MANUAL/AI_SUGGESTED/PATHWAY',
   `related_intent_id` BIGINT COMMENT '关联医生意图ID',
+  `clinical_diagnosis` VARCHAR(1000) NULL COMMENT '临床诊断（检查/检验申请）',
+  `purpose` VARCHAR(500) NULL COMMENT '检查/检验目的',
+  `remark` VARCHAR(500) NULL COMMENT '申请备注',
   `start_time` DATETIME(3) COMMENT '开始时间',
   `stop_time` DATETIME(3) COMMENT '停止时间',
   `stopped_by` BIGINT COMMENT '停止人ID',
   `stop_reason` VARCHAR(500) COMMENT '停止原因',
   `submitted_at` DATETIME(3) COMMENT '提交时间',
+  `pay_order_no` VARCHAR(32) NULL COMMENT '公共缴费单号',
+  `pay_status` VARCHAR(24) NULL COMMENT '缴费状态：PENDING_PAYMENT/PAID/CLOSED/REFUNDED',
+  `payer_user_id` BIGINT NULL COMMENT '付款账号ID（患者或授权代办，禁止医生账号）',
+  `pay_amount` DECIMAL(12,2) NULL COMMENT '应付金额快照',
+  `paid_at` DATETIME(3) NULL COMMENT '付款完成时间（UTC）',
   `cancelled_at` DATETIME(3) COMMENT '取消时间',
   `cancel_reason` VARCHAR(500) COMMENT '取消原因',
   `verified_by` BIGINT COMMENT '校对护士ID',
@@ -318,8 +332,10 @@ CREATE TABLE IF NOT EXISTS `inpatient_order` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_no` (`order_no`),
   KEY `idx_order_enc_status` (`encounter_id`, `status`),
-  KEY `idx_order_doctor` (`doctor_id`, `status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='住院医嘱：长期/临时医嘱主记录；医嘱提交后拆分成执行计划。AI/路径只生成建议，经医生确认后写入。';
+  KEY `idx_order_doctor` (`doctor_id`, `status`),
+  KEY `idx_order_registration_status` (`registration_id`, `status`),
+  KEY `idx_order_pay_status` (`pay_status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='医生医嘱/申请单主表：住院长期/临时医嘱与门诊检查/检验/处方共用；表名保留兼容。';
 
 CREATE TABLE IF NOT EXISTS `order_item` (
   `id` BIGINT NOT NULL COMMENT '主键ID（服务生成）',
@@ -1011,5 +1027,35 @@ CREATE TABLE IF NOT EXISTS `consultation_record` (
   KEY `idx_consultation_emr_record` (`emr_record_id`),
   KEY `idx_consultation_ai_generation` (`ai_generation_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='医生问病记录：门诊/住院医生问诊录入，作为 G-09 AI 病历草稿生成的前置来源。';
+
+CREATE TABLE IF NOT EXISTS `prescription` (
+  `id` BIGINT NOT NULL COMMENT '主键ID（服务生成）',
+  `prescription_no` VARCHAR(32) NOT NULL COMMENT '处方号（服务生成，CF 前缀）',
+  `order_id` BIGINT NOT NULL COMMENT '医嘱/处方明细主表ID',
+  `registration_id` BIGINT NOT NULL COMMENT '挂号单ID',
+  `patient_id` BIGINT NOT NULL COMMENT '患者ID',
+  `doctor_id` BIGINT NOT NULL COMMENT '处方医生ID',
+  `department_id` BIGINT NOT NULL COMMENT '科室ID',
+  `diagnosis` VARCHAR(1000) NULL COMMENT '处方诊断快照',
+  `status` VARCHAR(24) NOT NULL DEFAULT 'SUBMITTED' COMMENT '状态：SUBMITTED/REVIEWED/DISPENSED/COMPLETED/CANCELLED',
+  `review_risk_level` VARCHAR(32) NULL COMMENT '审核风险等级',
+  `review_result` VARCHAR(500) NULL COMMENT '审核结果',
+  `review_suggestion` VARCHAR(1000) NULL COMMENT '审核建议',
+  `reviewed_by` BIGINT NULL COMMENT '审核人ID',
+  `reviewed_at` DATETIME(3) NULL COMMENT '审核时间（UTC）',
+  `dispensed_by` BIGINT NULL COMMENT '发药人ID',
+  `dispensed_at` DATETIME(3) NULL COMMENT '发药时间（UTC）',
+  `created_by` BIGINT NULL COMMENT '创建人ID',
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间（UTC）',
+  `updated_by` BIGINT NULL COMMENT '更新人ID',
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间（UTC）',
+  `version` INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_prescription_no` (`prescription_no`),
+  UNIQUE KEY `uk_prescription_order` (`order_id`),
+  KEY `idx_prescription_registration` (`registration_id`, `status`),
+  KEY `idx_prescription_patient` (`patient_id`, `created_at`),
+  KEY `idx_prescription_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门诊处方头表：明细复用 order_item；审核/发药字段供后续公共药房接入。';
 
 SET FOREIGN_KEY_CHECKS = 1;

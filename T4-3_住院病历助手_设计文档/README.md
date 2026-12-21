@@ -1,19 +1,19 @@
 # T4-3 住院病历助手 · 设计文档包
 
-> **项目**：AI 智慧云脑诊疗平台 · 住院病历助手（住院域 + 门诊/住院双轨电子病历与医生问病）  
+> **项目**：AI 智慧云脑诊疗平台 · 住院病历助手（住院域 + 门诊/住院双轨电子病历、医生问病与门诊医生任务）  
 > **任务**：T4-3 云脑诊疗（病历助手）  
-> **版本**：v1.4（余沈联合设计 + 医生问病模块 M + 门诊/住院双轨 EMR，对齐代码基线 `shen@67fc798`）  
+> **版本**：v1.5（余沈联合设计 + 医生问病模块 M + 门诊医生签到/叫号/检查/检验/处方；接口/数据库/类定义当前以 Markdown 与 SQL 为准）  
 > **日期**：2026-12-21  
 > **说明**：口头表述中的“病例助手”在本设计包中统一写作“病历助手”，对象是电子病历（EMR）。这份材料是面向团队分工与后续合并的设计文档，不是源码压缩包。  
-> **单文件交接**：[T4-3 住院病历助手（住院）交接文档](T4-3_住院病历助手_交接文档.md)（数据库 39 张表、类定义、120 个接口/103 个 Schema、12 个受控 AI 工具、余沈跨组契约与环境依赖）  
-> **契约与迁移**：[前后端契约与业务规则定稿](docs/T4-3_v1_1_前后端契约与业务规则定稿.md) ｜ [v1.4 医生问病定稿设计](docs/T4-3_v1_4_医生问病流程设计草案.md) ｜ [v1.1 迁移](database/inpatient_emr_v1_1_migration.sql) ｜ [v1.2 主键迁移](database/inpatient_emr_v1_2_id_convention.sql) ｜ [v1.3 联合设计迁移](database/inpatient_emr_v1_3_joint_migration.sql) ｜ [v1.4 迁移](database/inpatient_emr_v1_4_migration.sql)  
+> **单文件交接**：[T4-3 住院病历助手（含门诊医生任务）交接文档](T4-3_住院病历助手_交接文档.md)（数据库 40 张表、类定义、141 个接口/111 个 Schema、12 个受控 AI 工具、余沈跨组契约与环境依赖）  
+> **契约与迁移**：[前后端契约与业务规则定稿](docs/T4-3_v1_1_前后端契约与业务规则定稿.md) ｜ [v1.5 门诊医生任务设计](docs/T4-3_v1_5_门诊医生签到检查检验处方设计草案.md) ｜ [v1.1 迁移](database/inpatient_emr_v1_1_migration.sql) ｜ [v1.2 主键迁移](database/inpatient_emr_v1_2_id_convention.sql) ｜ [v1.3 联合设计迁移](database/inpatient_emr_v1_3_joint_migration.sql) ｜ [v1.4 迁移](database/inpatient_emr_v1_4_migration.sql) ｜ [v1.5 迁移](database/inpatient_emr_v1_5_migration.sql)  
 > **统一技术栈**：[T4-3_统一技术栈.md](docs/T4-3_统一技术栈.md)（2026-12-20 确认；已与 `main` 分支 `docs/余沈两组联合设计/` 对齐）
 
 ## 先看这里
 
 1. 先读 [需求规格说明书](docs/01_住院病历助手_需求规格说明书.docx)，它把 T4-3 的三条功能要求拆成了编号需求，并给出 7 个验收场景与演示脚本。
 2. 团队分工、技术栈和合并前先读 [公共与独有边界清单](docs/05_住院病历助手_公共与独有边界清单.docx)：第 2.3 节是技术栈确认摘要，第 3—6 节回答哪张表、哪个接口、哪段页面归谁；完整的 P0/P1/P2 全栈清单一起来看 [技术栈确认与选型说明书](docs/06_住院病历助手_技术栈确认与选型说明书.docx)。
-3. 开发前以 [单文件交接文档](T4-3_住院病历助手_交接文档.md)、[数据库建表脚本](database/inpatient_emr_schema.sql)（v1.4 全量 39 张表）与 [接口设计说明书](docs/03_住院病历助手_接口设计说明书.docx) / [数据库设计说明书](docs/02_住院病历助手_数据库设计说明书.docx) 为契约；v1.4 共 **120 个完整端点**、**103 个输入/输出 Schema**、**39 张表**（UTC、服务生成 ID）与 **12 个受控 AI 工具**（注：6 份 Word/PDF 与 12 张图表保持 v1.3 基线，将在 Wave 5/6 全功能收口后统一重生成，当前以交接文档、SQL、Markdown 契约与 `docs_txt/` 镜像为准）。字段、错误码、幂等键先冻结再写代码。
+3. 开发前以 [单文件交接文档](T4-3_住院病历助手_交接文档.md)、[数据库建表脚本](database/inpatient_emr_schema.sql)（v1.5 全量 40 张表）与 [接口设计说明书](docs/03_住院病历助手_接口设计说明书.docx) / [数据库设计说明书](docs/02_住院病历助手_数据库设计说明书.docx) 为契约；v1.5 共 **141 个完整端点**、**111 个输入/输出 Schema**、**40 张表**（UTC、服务生成 ID）与 **12 个受控 AI 工具**（注：6 份 Word/PDF 与 12 张图表仍保持 v1.3 基线，将在 Wave 5/6 全功能收口后统一重生成；本轮 v1.5 的接口、数据库和类定义以交接文档 Markdown 与 SQL 为准）。字段、错误码、幂等键先冻结再写代码。
 4. 写代码和答辩前看 [类定义说明书](docs/04_住院病历助手_类定义说明书.docx)，尤其是 EmrRecord、AiGenerationJob 和 AiTool 的约束。
 
 ## 文档清单
@@ -29,13 +29,15 @@
 
 配套文件：
 
-- [数据库建表脚本](database/inpatient_emr_schema.sql)：MySQL 8，v1.4 全量 **39 张表**，`inpatient_emr` schema；主键服务生成、时间 UTC、已对齐余沈联合设计、门诊/住院双轨电子病历与医生问病表 `consultation_record`。
+- [数据库建表脚本](database/inpatient_emr_schema.sql)：MySQL 8，v1.5 全量 **40 张表**，`inpatient_emr` schema；主键服务生成、时间 UTC、已对齐余沈联合设计、门诊/住院双轨电子病历、医生问病表 `consultation_record` 与门诊处方头 `prescription`。
 - [v1.1 数据库增量迁移](database/inpatient_emr_v1_1_migration.sql)：从 v1.0 的 31 张表增量升级到 38 张表。
 - [v1.2 主键生成迁移](database/inpatient_emr_v1_2_id_convention.sql)：从 v1.1 的 AUTO_INCREMENT 切换到服务生成 ID。
 - [v1.3 联合设计增量迁移](database/inpatient_emr_v1_3_joint_migration.sql)：从 v1.2 增量对齐 `source_registration_id`、`insurance_type` 可空、`pay_order_no`/`payer_user_id`、`file_id`、`PENDING_UPLOAD` 及批次唯一索引。
 - [v1.4 增量迁移](database/inpatient_emr_v1_4_migration.sql)：从 v1.3 增量汇总 Flyway `V2`～`V4`，升级至 39 张表（新增 `consultation_record`、`emr_record` 双轨字段、`emr_ai_generation`/`ai_context_snapshot` 可空 `encounter_id` 与问诊关联、`inpatient_encounter` 索引）。
+- [v1.5 增量迁移](database/inpatient_emr_v1_5_migration.sql)：从 v1.4 升级至 40 张表；`inpatient_order` 增加门诊/检查/检验缴费字段，新增 `prescription`；签到/叫号/缴费调用余组与公共接口，不新建对应表。
 - [前后端契约与业务规则定稿](docs/T4-3_v1_1_前后端契约与业务规则定稿.md)：v1.4 同步更新，覆盖枚举、7 角色 RBAC、业务规则与支付边界。
 - [v1.4 医生问病流程设计（定稿）](docs/T4-3_v1_4_医生问病流程设计草案.md)：模块 M（`M-01`～`M-04`）、`G-09`、12 个受控工具与 `EMR_GENERATION` 白名单定稿说明。
+- [v1.5 门诊医生任务设计](docs/T4-3_v1_5_门诊医生签到检查检验处方设计草案.md)：N 门诊签到/叫号、O 检查、P 检验、Q 处方；余组叫号与公共缴费、目录/医技接口依赖。
 - [统一技术栈](docs/T4-3_统一技术栈.md)：2026-12-20 确认的完整技术栈基线。
 - [纯文本检索镜像](docs_txt/)：01～06 说明书纯文本镜像（01～05 已同步 v1.4 增量摘要）。
 - [图表目录](diagrams/)：12 张 PNG + SVG（v1.3 基线，Wave 5/6 全功能收口后统一重绘）；SVG 可用浏览器/矢量工具打开，PNG 适合插入 PPT/Word。
@@ -45,10 +47,10 @@
 
 - **定位**：住院域与门诊/住院双轨电子病历的诊疗流程代理。它把医生问病（模块 M）、住院申请、床位、责任医生、医嘱、护理任务、病历版本、AI 生成、签名归档、出院与费用项串起来；AI 是辅助，不是自动临床决策。
 - **架构**：前端（医生工作站/护士工作站/管理端）→ 共享 API 网关 → `inpatient-emr-service`（Spring Boot 模块化单体）→ `inpatient_emr`；公共域（患者、员工、门诊、药房、LIS/PACS、财务、AI、文件、通知、审计）通过适配器调用，禁止跨库直连。
-- **独有数据**：`inpatient_emr` 下的 **39 张表**，包括住院申请、住院记录、病区床位、床位分配、责任医生、住院医嘱、执行计划、护理任务、病历/版本/证据、签名、归档、AI 任务、工具调用、出院流程、住院费用项，v1.1 的危急值、病区布局、责任分区、病历冲突、RAG 文档与技能，以及 v1.4 新增的医生问病记录 `consultation_record`。
-- **公共依赖**：患者身份/过敏、员工/科室/排班、门诊、药房、LIS/PACS、财务结算、AI 模型与 RAG、对象存储、通知、审计；本模块只存 ID，部分表存必要显示快照。
+- **独有数据**：`inpatient_emr` 下的 **40 张表**，包括住院申请、住院记录、病区床位、床位分配、责任医生、住院医嘱、执行计划、护理任务、病历/版本/证据、签名、归档、AI 任务、工具调用、出院流程、住院费用项，v1.1 的危急值、病区布局、责任分区、病历冲突、RAG 文档与技能，v1.4 新增的医生问病记录 `consultation_record`，以及 v1.5 新增的门诊处方头 `prescription`。
+- **公共依赖**：患者身份/过敏、员工/科室/排班、门诊（含签到/叫号）、药房、LIS/PACS、财务结算（含门诊检查/检验缴费）、AI 模型与 RAG、对象存储、通知、审计；本模块只存 ID，部分表存必要显示快照。
 - **对外能力**：住院摘要、空床、有效医嘱、病历只读、工作量；通过 `/open/inpatient/v1` 提供，需服务 scope 和患者/病区范围校验。
-- **安全底线**：AI 只生成 DRAFT；签名必须医生确认；归档由医生确认后调用 `archive_emr_record` 工具；未确认写工具会被拒绝；签名后病历只读，修订生成新版本并重新签名归档。
+- **安全底线**：AI 只生成 DRAFT；签名必须医生确认；归档由医生确认后调用 `archive_emr_record` 工具；未确认写工具会被拒绝；签名后病历只读，修订生成新版本并重新签名归档；门诊检查/检验必须先经公共缴费核实 `PAID` 才能进入执行，叫号状态只信余组接口，沈组不复制队列。
 
 ## 技术栈确认（摘要）
 
@@ -89,6 +91,8 @@
    - 住院服务调用公共患者接口的短期受信服务上下文签发配置（网关/服务鉴权）。
    - 7 个住院 AI 场景（`EMR_GENERATION`、`DOCTOR_INTENT`、`INPATIENT_DOCTOR_RANK`、`PATHWAY_RECOMMEND`、`ORDER_REVIEW`、`HANDOVER_SUMMARY`、`EMR_CHAT`）的样例与验收条件，以及跨组 RAG 检索协议。
    - 药房/处方（李组）与 LIS/PACS 检验检查接口的联调口径（当前以标注来源的样例演示）。
+   - 余组叫号：`called_at`/`called_by`/`call_count`、`IN_PROGRESS`/`SKIPPED` 及原子 call-next/call/skip 接口。
+   - 公共缴费支持 `OUTPATIENT_ORDER` 业务类型、付款账号来源、支付前关闭与支付后退款；公共检查/检验/药品目录与价格、按挂号提交申请/查询结果接口。
    - 预交金、真实医保试算、渠道回调、部分退费与自动对账作为后续演进项，不在首期模拟缴费契约内。
 
 更完整的矩阵和步骤见 [公共与独有边界清单](docs/05_住院病历助手_公共与独有边界清单.docx)。
