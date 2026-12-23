@@ -3,7 +3,11 @@ package com.carelink.li.config;
 import com.carelink.li.common.BizException;
 import com.carelink.li.common.ErrorCode;
 import com.carelink.li.port.PharmacyCheckInPort;
+import com.carelink.li.port.AllergyQueryPort;
+import com.carelink.li.port.PaymentPort;
+import com.carelink.li.port.PharmacyReviewAiPort;
 import com.carelink.li.port.PrescriptionQueryPort;
+import com.carelink.li.port.PrescriptionWritebackPort;
 import com.carelink.li.port.StaffDirectoryPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -34,6 +38,55 @@ public class ExternalPortConfiguration {
     public StaffDirectoryPort staffDirectoryPort() {
         return (doctorId, roleCode, departmentId) -> {
             throw new BizException(ErrorCode.UNAVAILABLE, "余组 COM-07 人员目录查询适配器尚未配置");
+        };
+    }
+
+    @Bean
+    public PrescriptionWritebackPort prescriptionWritebackPort() {
+        return (prescriptionNo, request, idempotencyKey) -> {
+            throw new BizException(ErrorCode.UNAVAILABLE, "沈组 SH-RX-07 药房状态回写适配器尚未配置");
+        };
+    }
+
+    @Bean
+    public AllergyQueryPort allergyQueryPort() {
+        return (patientId, registrationId, purpose) -> {
+            throw new BizException(ErrorCode.UNAVAILABLE, "沈组 SH-EMR-01 过敏史查询适配器尚未配置");
+        };
+    }
+
+    @Bean
+    public PharmacyReviewAiPort pharmacyReviewAiPort() {
+        return request -> {
+            throw new BizException(ErrorCode.UNAVAILABLE, "余组 AI-002 PHARMACY_REVIEW 审方适配器尚未配置");
+        };
+    }
+
+    @Bean
+    public PaymentPort paymentPort() {
+        return new PaymentPort() {
+            @Override
+            public com.carelink.li.dto.PaymentCreateResult createOrder(
+                    com.carelink.li.dto.PaymentCreateRequest request, String idempotencyKey) {
+                throw new BizException(ErrorCode.UNAVAILABLE, "余组 PAY-C01 药费建单适配器尚未配置");
+            }
+
+            @Override
+            public com.carelink.li.dto.PaymentOrderView getOrder(String payOrderNo) {
+                throw new BizException(ErrorCode.UNAVAILABLE, "余组 PAY-C02 缴费单查询适配器尚未配置");
+            }
+
+            @Override
+            public com.carelink.li.dto.PaymentRefundResult refund(
+                    com.carelink.li.dto.PaymentRefundRequest request, String idempotencyKey) {
+                throw new BizException(ErrorCode.UNAVAILABLE, "余组 PAY-C03 退款适配器尚未配置");
+            }
+
+            @Override
+            public com.carelink.li.dto.PaymentCloseResult closeOrder(
+                    com.carelink.li.dto.PaymentCloseRequest request, String idempotencyKey) {
+                throw new BizException(ErrorCode.UNAVAILABLE, "余组 PAY-C04 关单适配器尚未配置");
+            }
         };
     }
 }
