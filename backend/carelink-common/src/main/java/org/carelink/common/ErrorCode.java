@@ -19,7 +19,14 @@ public enum ErrorCode {
     COMMON_NOT_FOUND(404, 45004, "资源不存在"),
     COMMON_CONFLICT(409, 45005, "唯一键或状态冲突"),
     COMMON_UNPROCESSABLE(422, 45006, "业务条件不满足"),
-    COMMON_TOO_LARGE(413, 45007, "文件过大");
+    COMMON_TOO_LARGE(413, 45007, "文件过大"),
+
+    // 缴费模块业务码 43xxx（docs/三组联合设计/04 §9、docs/yu/线上缴费服务）。
+    PAY_NOT_FOUND(404, 43003, "缴费单不存在"),
+    PAY_STATE_CONFLICT(409, 43005, "缴费单已关闭或已退款，不能执行该操作"),
+    PAY_AMOUNT_MISMATCH(422, 43007, "金额不符"),
+    PAY_MOCK_DISABLED(403, 43012, "模拟支付关闭"),
+    PAY_IDEMPOTENCY_CONFLICT(409, 409, "幂等键或业务键复用但内容不同");
 
     private final int status;
     private final int code;

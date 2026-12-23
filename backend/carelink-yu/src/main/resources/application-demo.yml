@@ -22,3 +22,5 @@ springdoc:
 carelink:
   jwt-key: ""
   demo-password: "${CARELINK_DEMO_PASSWORD:}"
+  payment:
+    mock-enabled: true
