@@ -44,4 +44,4 @@ SOURCE sql/02_li_seed.sql;
 SOURCE sql/04_li_schema_deploy.sql;
 ```
 
-若库是按旧版脚本建出、主键仍为 `AUTO_INCREMENT`，再执行 `sql/05_li_migrate_drop_auto_increment.sql`。演示数据脚本已为每行写入主键；业务插入由服务端生成 ID。
+若库是按旧版脚本建出、主键仍为 `AUTO_INCREMENT`，再执行 `sql/05_li_migrate_drop_auto_increment.sql`。该脚本会临时关闭外键检查，避免修改被引用主键时报 ERROR 1833，结束后恢复检查。迁移不改已有主键值；演示数据里的小号 ID 只用于本地演示，业务代码不要写死这些 ID。业务插入由服务端生成 ID。

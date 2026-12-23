@@ -2,8 +2,12 @@
 -- 本脚本只去掉自增，不删表、不改已有主键值
 -- 新库请直接执行 sql/01_li_schema.sql 或 sql/04_li_schema_deploy.sql，不必再跑本脚本
 -- 若库中仍有 medical_equipment.state，先执行 sql/03_li_migrate_equipment_state.sql
+-- medical_technology.id、medical_equipment.id、drug_info.id、pharmacy_dispense.id 被外键引用
+-- MySQL 在 FOREIGN_KEY_CHECKS=1 时会报 ERROR 1833，因此修改主键列前临时关闭外键检查
 
 USE carelink_li;
+
+SET FOREIGN_KEY_CHECKS = 0;
 
 ALTER TABLE exam_doctor
   MODIFY COLUMN id BIGINT NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成';
@@ -37,3 +41,5 @@ ALTER TABLE ai_invoke_log
   MODIFY COLUMN id BIGINT NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成';
 ALTER TABLE idempotency_record
   MODIFY COLUMN id BIGINT NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成';
+
+SET FOREIGN_KEY_CHECKS = 1;

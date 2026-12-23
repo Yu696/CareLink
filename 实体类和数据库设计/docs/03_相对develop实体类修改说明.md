@@ -215,7 +215,7 @@ develop 统计李组 13 张业务表。本组实现以这 13 张为基线，另�
 
 空开发库直接执行仓库根目录的 `sql/01_li_schema.sql`。该脚本含 `DROP TABLE`，已有数据的库改用 `sql/04_li_schema_deploy.sql`。
 
-主键已按公共技术栈改为服务端 `ASSIGN_ID`，DDL 不再使用 `AUTO_INCREMENT`。若库是按旧版脚本建出、主键仍自增，执行 `sql/05_li_migrate_drop_auto_increment.sql`。
+主键已按公共技术栈改为服务端 `ASSIGN_ID`，DDL 不再使用 `AUTO_INCREMENT`。若库是按旧版脚本建出、主键仍自增，执行 `sql/05_li_migrate_drop_auto_increment.sql`。该脚本会临时关闭外键检查，避免 ERROR 1833，结束后恢复；已有主键值保持不变。
 
 若已经按上一版脚本建出 `medical_equipment.state`：
 

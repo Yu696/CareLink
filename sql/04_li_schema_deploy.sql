@@ -3,7 +3,7 @@
 -- 依据：CareLink-develop 三组联合设计 + 第二组精细化要求 + 公共技术栈 ASSIGN_ID
 -- 约定：BIGINT 主键由服务端按 MyBatis-Plus ASSIGN_ID 生成，数据库不使用自增
 -- 跨组只保存对方 ID，不建跨库外键；时间 DATETIME(3) UTC
--- 本脚本不含 DROP TABLE，可在已有库上执行。表已存在时跳过建表，不会清空数据。已建表且主键仍自增时，再执行 sql/05_li_migrate_drop_auto_increment.sql
+-- 本脚本不含 DROP TABLE，可在已有库上执行。表已存在时跳过建表，不会清空数据。已建表且主键仍自增时，再执行 sql/05_li_migrate_drop_auto_increment.sql。05 会临时关闭外键检查，执行结束后恢复
 
 CREATE DATABASE IF NOT EXISTS carelink_li
   DEFAULT CHARACTER SET utf8mb4
