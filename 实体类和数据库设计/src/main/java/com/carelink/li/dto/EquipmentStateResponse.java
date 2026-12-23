@@ -7,8 +7,7 @@ public class EquipmentStateResponse {
     private String equipName;
     private String equipType;
     private String equipState;
-    private String state;
-    private String stateLabel;
+    private Boolean onDuty;
     private String dutyDoctorId;
     private String departmentId;
     private String serviceZone;
@@ -56,20 +55,12 @@ public class EquipmentStateResponse {
         this.equipState = equipState;
     }
 
-    public String getState() {
-        return state;
+    public Boolean getOnDuty() {
+        return onDuty;
     }
 
-    public void setState(String state) {
-        this.state = state;
-    }
-
-    public String getStateLabel() {
-        return stateLabel;
-    }
-
-    public void setStateLabel(String stateLabel) {
-        this.stateLabel = stateLabel;
+    public void setOnDuty(Boolean onDuty) {
+        this.onDuty = onDuty;
     }
 
     public String getDutyDoctorId() {

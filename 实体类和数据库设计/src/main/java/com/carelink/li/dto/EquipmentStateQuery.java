@@ -4,7 +4,7 @@ public class EquipmentStateQuery {
 
     private Long departmentId;
     private String equipType;
-    private String state;
+    private Boolean onDuty;
     private Boolean assignableOnly;
 
     public Long getDepartmentId() {
@@ -23,12 +23,12 @@ public class EquipmentStateQuery {
         this.equipType = equipType;
     }
 
-    public String getState() {
-        return state;
+    public Boolean getOnDuty() {
+        return onDuty;
     }
 
-    public void setState(String state) {
-        this.state = state;
+    public void setOnDuty(Boolean onDuty) {
+        this.onDuty = onDuty;
     }
 
     public Boolean getAssignableOnly() {

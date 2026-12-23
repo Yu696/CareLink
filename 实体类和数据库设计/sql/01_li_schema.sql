@@ -78,14 +78,14 @@ CREATE TABLE medical_technology (
   KEY idx_medical_technology_dept (department_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='检查检验项目字典';
 
--- L4 检查检验仪器。原 on_duty 转变为 state
+-- L4 检查检验仪器。在岗字段沿用联合设计 on_duty
 CREATE TABLE medical_equipment (
   id              BIGINT        NOT NULL AUTO_INCREMENT COMMENT 'equipmentId',
   equip_code      VARCHAR(64)   NOT NULL COMMENT '仪器编码',
   equip_name      VARCHAR(128)  NOT NULL COMMENT '仪器名称',
   equip_type      VARCHAR(32)   NOT NULL COMMENT '仪器类型，与 required_equip_type 匹配',
   equip_state     VARCHAR(16)   NOT NULL DEFAULT 'IDLE' COMMENT '运行状态：IDLE / BUSY / MAINTENANCE',
-  state           VARCHAR(16)   NOT NULL DEFAULT 'OFF_DUTY' COMMENT '对外状态：AVAILABLE 可用 / OFF_DUTY 未在岗 / MAINTENANCE 维修',
+  on_duty         TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '是否在岗：0否 1是',
   duty_doctor_id  BIGINT        NULL COMMENT '当前值守检查医生 doctorId',
   department_id   BIGINT        NOT NULL COMMENT '所属科室',
   service_zone    VARCHAR(64)   NULL COMMENT '放射区 / 检验区 / 超声区',
@@ -95,10 +95,9 @@ CREATE TABLE medical_equipment (
   updated_at      DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
   UNIQUE KEY uk_medical_equipment_code (equip_code),
-  KEY idx_medical_equipment_type_state (equip_type, state, enabled),
+  KEY idx_medical_equipment_type_duty (equip_type, on_duty, enabled),
   KEY idx_medical_equipment_dept (department_id),
   KEY idx_medical_equipment_duty_doctor (duty_doctor_id),
-  CONSTRAINT chk_medical_equipment_state CHECK (state IN ('AVAILABLE', 'OFF_DUTY', 'MAINTENANCE')),
   CONSTRAINT chk_medical_equipment_equip_state CHECK (equip_state IN ('IDLE', 'BUSY', 'MAINTENANCE'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='检查检验仪器';
 

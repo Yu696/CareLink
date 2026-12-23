@@ -11,18 +11,17 @@
 | `docs/03_相对develop实体类修改说明.md` | 相对联合设计的修改说明 |
 | `sql/01_li_schema.sql` | 建库建表 |
 | `sql/02_li_seed.sql` | 演示数据 |
-| `sql/03_li_migrate_equipment_state.sql` | 旧库 `on_duty` 迁移到 `state` |
+| `sql/03_li_migrate_equipment_state.sql` | 已建 `state` 列的库改回 `on_duty` |
 | `src/main/java/com/carelink/li/` | Java 实体、状态接口、跨组只读 DTO |
 
 ## 仪器状态
 
-`MedicalEquipment.onDuty` 已改为 `state`：
+`MedicalEquipment` 沿用联合设计字段：
 
-- `AVAILABLE` 可用
-- `OFF_DUTY` 未在岗
-- `MAINTENANCE` 维修
+- `onDuty`：是否在岗，布尔值
+- `equipState`：`IDLE` 空闲 / `BUSY` 执行中 / `MAINTENANCE` 维修
 
-`MedicalEquipment` 实现 `EquipmentStateView`，状态查询与更新见设计文档第 6 节。
+`MedicalEquipment` 实现 `EquipmentStateView`，状态查询与更新见设计文档第 6 节。接口返回 `onDuty`，与跨组契约保持一致。
 
 ## 建库
 

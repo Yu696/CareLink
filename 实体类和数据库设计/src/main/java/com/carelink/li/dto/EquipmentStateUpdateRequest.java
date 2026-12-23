@@ -2,17 +2,17 @@ package com.carelink.li.dto;
 
 public class EquipmentStateUpdateRequest {
 
-    /** AVAILABLE / OFF_DUTY / MAINTENANCE */
-    private String state;
+    /** 是否在岗 */
+    private Boolean onDuty;
     private Long dutyDoctorId;
     private String remark;
 
-    public String getState() {
-        return state;
+    public Boolean getOnDuty() {
+        return onDuty;
     }
 
-    public void setState(String state) {
-        this.state = state;
+    public void setOnDuty(Boolean onDuty) {
+        this.onDuty = onDuty;
     }
 
     public Long getDutyDoctorId() {

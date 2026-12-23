@@ -2,12 +2,11 @@ package com.carelink.li.entity;
 
 import com.carelink.li.api.EquipmentStateView;
 import com.carelink.li.enums.EquipRuntimeState;
-import com.carelink.li.enums.EquipmentWorkState;
 
 import java.time.Instant;
 
 /**
- * 检查检验仪器。原 onDuty 已转变为 state。
+ * 检查检验仪器。在岗字段沿用联合设计 onDuty。
  */
 public class MedicalEquipment implements EquipmentStateView {
 
@@ -17,8 +16,8 @@ public class MedicalEquipment implements EquipmentStateView {
     private String equipType;
     /** IDLE / BUSY / MAINTENANCE */
     private String equipState;
-    /** AVAILABLE / OFF_DUTY / MAINTENANCE，替代原 onDuty */
-    private String state;
+    /** 是否在岗 */
+    private Boolean onDuty;
     private Long dutyDoctorId;
     private Long departmentId;
     private String serviceZone;
@@ -77,26 +76,13 @@ public class MedicalEquipment implements EquipmentStateView {
     }
 
     @Override
-    public EquipmentWorkState getState() {
-        return EquipmentWorkState.fromCode(state);
-    }
-
-    public String getStateCode() {
-        return state;
+    public Boolean getOnDuty() {
+        return onDuty;
     }
 
     @Override
-    public void setState(EquipmentWorkState workState) {
-        if (workState == null) {
-            this.state = null;
-            return;
-        }
-        this.state = workState.name();
-        syncRuntimeState(workState);
-    }
-
-    public void setStateCode(String state) {
-        setState(EquipmentWorkState.fromCode(state));
+    public void setOnDuty(Boolean onDuty) {
+        this.onDuty = onDuty;
     }
 
     @Override
@@ -157,33 +143,14 @@ public class MedicalEquipment implements EquipmentStateView {
         this.updatedAt = updatedAt;
     }
 
-    /**
-     * 兼容旧 onDuty 读取：仅 AVAILABLE 视为在岗。
-     */
-    public Boolean getOnDuty() {
-        EquipmentWorkState workState = getState();
-        return workState != null && workState.asLegacyOnDuty();
-    }
-
     @Override
     public boolean isAssignable() {
         if (!Boolean.TRUE.equals(enabled)) {
             return false;
         }
-        if (getState() != EquipmentWorkState.AVAILABLE) {
+        if (!Boolean.TRUE.equals(onDuty)) {
             return false;
         }
         return !EquipRuntimeState.MAINTENANCE.name().equals(equipState);
-    }
-
-    private void syncRuntimeState(EquipmentWorkState workState) {
-        if (workState == EquipmentWorkState.MAINTENANCE) {
-            this.equipState = EquipRuntimeState.MAINTENANCE.name();
-            return;
-        }
-        if (EquipRuntimeState.MAINTENANCE.name().equals(this.equipState)
-                && workState == EquipmentWorkState.AVAILABLE) {
-            this.equipState = EquipRuntimeState.IDLE.name();
-        }
     }
 }

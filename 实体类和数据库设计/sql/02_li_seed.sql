@@ -21,13 +21,13 @@ VALUES
 (36, 'CHK-US-ABD', '腹部超声', 'CHECK', 120.00, '常规', 'EXAM_FEE', '超声', 20, 1);
 
 INSERT INTO medical_equipment
-(id, equip_code, equip_name, equip_type, equip_state, state, duty_doctor_id, department_id, service_zone, location, enabled)
+(id, equip_code, equip_name, equip_type, equip_state, on_duty, duty_doctor_id, department_id, service_zone, location, enabled)
 VALUES
-(11, 'CT-01', 'CT 1号机', 'CT', 'IDLE', 'AVAILABLE', 31, 20, '放射区', '医技楼 1F-CT1', 1),
-(12, 'CT-02', 'CT 2号机', 'CT', 'BUSY', 'AVAILABLE', 31, 20, '放射区', '医技楼 1F-CT2', 1),
-(13, 'CT-03', 'CT 3号机', 'CT', 'MAINTENANCE', 'MAINTENANCE', NULL, 20, '放射区', '医技楼 1F-CT3', 1),
-(14, 'US-01', '超声 1号机', '超声', 'IDLE', 'OFF_DUTY', NULL, 20, '超声区', '医技楼 2F-US1', 1),
-(15, 'LAB-01', '血常规窗口', '血常规窗口', 'IDLE', 'AVAILABLE', 33, 21, '检验区', '检验科 1号窗', 1);
+(11, 'CT-01', 'CT 1号机', 'CT', 'IDLE', 1, 31, 20, '放射区', '医技楼 1F-CT1', 1),
+(12, 'CT-02', 'CT 2号机', 'CT', 'BUSY', 1, 31, 20, '放射区', '医技楼 1F-CT2', 1),
+(13, 'CT-03', 'CT 3号机', 'CT', 'MAINTENANCE', 0, NULL, 20, '放射区', '医技楼 1F-CT3', 1),
+(14, 'US-01', '超声 1号机', '超声', 'IDLE', 0, NULL, 20, '超声区', '医技楼 2F-US1', 1),
+(15, 'LAB-01', '血常规窗口', '血常规窗口', 'IDLE', 1, 33, 21, '检验区', '检验科 1号窗', 1);
 
 INSERT INTO tech_equipment_rel (medical_technology_id, equipment_id, enabled) VALUES
 (35, 11, 1),

@@ -5,7 +5,6 @@ import com.carelink.li.dto.EquipmentStateQuery;
 import com.carelink.li.dto.EquipmentStateResponse;
 import com.carelink.li.dto.EquipmentStateUpdateRequest;
 import com.carelink.li.entity.MedicalEquipment;
-import com.carelink.li.enums.EquipmentWorkState;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -14,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 仪器状态接口的本地实现，供工作站和内部查询暴露状态。
+ * 仪器状态接口的本地实现，供工作站和内部查询暴露 onDuty。
  * 接入数据库后，将内存表替换为 Mapper 即可。
  */
 public class MedicalEquipmentStateService implements MedicalEquipmentStateApi {
@@ -53,16 +52,14 @@ public class MedicalEquipmentStateService implements MedicalEquipmentStateApi {
 
     @Override
     public EquipmentStateResponse updateEquipmentState(Long equipmentId, EquipmentStateUpdateRequest request) {
-        if (request == null || request.getState() == null) {
-            throw new IllegalArgumentException("state 不能为空");
+        if (request == null || request.getOnDuty() == null) {
+            throw new IllegalArgumentException("onDuty 不能为空");
         }
         MedicalEquipment equipment = require(equipmentId);
-        EquipmentWorkState workState = EquipmentWorkState.fromCode(request.getState());
-        equipment.setState(workState);
-        if (request.getDutyDoctorId() != null) {
+        equipment.setOnDuty(request.getOnDuty());
+        if (Boolean.FALSE.equals(request.getOnDuty())) {
             equipment.setDutyDoctorId(request.getDutyDoctorId());
-        }
-        if (workState == EquipmentWorkState.OFF_DUTY) {
+        } else if (request.getDutyDoctorId() != null) {
             equipment.setDutyDoctorId(request.getDutyDoctorId());
         }
         equipment.setUpdatedAt(Instant.now());
@@ -94,8 +91,7 @@ public class MedicalEquipmentStateService implements MedicalEquipmentStateApi {
         if (query.getEquipType() != null && !query.getEquipType().equals(equipment.getEquipType())) {
             return false;
         }
-        if (query.getState() != null && (equipment.getState() == null
-                || !query.getState().equalsIgnoreCase(equipment.getState().name()))) {
+        if (query.getOnDuty() != null && !query.getOnDuty().equals(equipment.getOnDuty())) {
             return false;
         }
         if (Boolean.TRUE.equals(query.getAssignableOnly()) && !equipment.isAssignable()) {
@@ -111,10 +107,7 @@ public class MedicalEquipmentStateService implements MedicalEquipmentStateApi {
         response.setEquipName(equipment.getEquipName());
         response.setEquipType(equipment.getEquipType());
         response.setEquipState(equipment.getEquipState());
-        if (equipment.getState() != null) {
-            response.setState(equipment.getState().name());
-            response.setStateLabel(equipment.getState().getLabel());
-        }
+        response.setOnDuty(equipment.getOnDuty());
         response.setDutyDoctorId(equipment.getDutyDoctorId() == null ? null : String.valueOf(equipment.getDutyDoctorId()));
         response.setDepartmentId(equipment.getDepartmentId() == null ? null : String.valueOf(equipment.getDepartmentId()));
         response.setServiceZone(equipment.getServiceZone());

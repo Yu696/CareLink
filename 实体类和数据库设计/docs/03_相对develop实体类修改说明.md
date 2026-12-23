@@ -1,7 +1,7 @@
 # 相对 develop 实体类修改说明
 
 > 对照基线：`CareLink-develop/docs/三组联合设计/01_三组总体实体类与字段.md` 李组 L1～L13  
-> 修改目的：落实本组精细化要求，并把检查检验仪器的 `OnDuty` 转变为可暴露的 `State`  
+> 修改目的：落实本组精细化要求；仪器在岗字段因接口对齐保持联合设计的 `OnDuty`  
 > 未改 develop 仓库中的联合文档；本文说明本组实现相对该基线的差异
 
 ---
@@ -12,13 +12,13 @@
 2. 联合接口已经返回或接收的字段不改名、不改类型。
 3. 本组只补充执行所需列，不把沈组、余组主责表搬回李组库。
 4. 第二组精细化稿与联合设计冲突时，以联合设计为准。
-5. 仪器状态按本次任务改造：`OnDuty` → `State`（可用 / 未在岗 / 维修），并对外暴露状态接口。
+5. 仪器在岗字段保持 `OnDuty`，并对外暴露状态接口；维修继续使用 `equipState=MAINTENANCE`。
 
 ---
 
 ## 2. 必须向其他组说明的变更
 
-### 2.1 检查检验仪器：OnDuty 改为 State
+### 2.1 检查检验仪器：保持 OnDuty
 
 develop 原稿 `MedicalEquipment`：
 
@@ -27,22 +27,17 @@ develop 原稿 `MedicalEquipment`：
 | equipState | equip_state | IDLE / BUSY / MAINTENANCE |
 | onDuty | on_duty | 是否在岗 |
 
-本组实现：
+本组实现与联合设计一致：
 
 | 属性 | 列 | 含义 |
 | --- | --- | --- |
-| equipState | equip_state | 保持不变，表示运行占用 |
-| state | state | **替代 onDuty**。`AVAILABLE` 可用、`OFF_DUTY` 未在岗、`MAINTENANCE` 维修 |
-| onDuty | 无持久化列 | 仅实体兼容方法：`state=AVAILABLE` 时视为旧值 true |
+| equipState | equip_state | 保持不变，表示运行占用；维修为 `MAINTENANCE` |
+| onDuty | on_duty | 是否在岗 |
 
-修改原因：
+曾将 `onDuty` 改为三态 `state`。因跨组接口仍读取 `onDuty`，已改回布尔值。
 
-- 布尔值只能表示在岗与否，不能同时表达“可用、未在岗、维修”；
-- 第二组需求要求分诊过滤“仪器维护中，或对应人员未在岗”；
-- 工作站和分诊需要直接读取仪器当前状态。
-
-分诊过滤改为：`enabled=1` 且 `state=AVAILABLE` 且 `equip_state!=MAINTENANCE`。  
-`equipState` 继续用于空闲 / 忙碌统计，避免把“正在做检查”误判成维修或未在岗。
+分诊过滤：`enabled=1` 且 `on_duty=1` 且 `equip_state!=MAINTENANCE`。  
+`equipState` 继续用于空闲 / 忙碌 / 维修统计。
 
 ### 2.2 新增仪器状态接口
 
@@ -50,7 +45,7 @@ develop 接口清单没有仪器状态查询。本组新增并暴露：
 
 实体接口：
 
-- `EquipmentStateView`：`getState()` / `setState()` / `isAssignable()`
+- `EquipmentStateView`：`getOnDuty()` / `setOnDuty()` / `isAssignable()`
 - `MedicalEquipment` 实现该接口
 
 HTTP 接口：
@@ -65,10 +60,10 @@ HTTP 接口：
 | 内部只读 | GET | `/internal/li/v1/medical-equipments/{equipmentId}/state` |
 | 内部只读 | GET | `/internal/li/v1/medical-equipments/assignable` |
 
-返回增加 `state`、`stateLabel`、`assignable`、`waitingCount`。  
-内部接口只读；改状态只允许本组工作站。
+返回包含 `onDuty`、`equipState`、`assignable`、`waitingCount`。  
+内部接口只读；改在岗只允许本组工作站。
 
-对沈组、余组的现有路径没有替换。LI-WS-02 分诊改为读取 `state`，不再读取仪器 `onDuty`。
+对沈组、余组的现有路径没有替换。LI-WS-02 分诊继续读取仪器 `onDuty` 与 `equipState`。
 
 ---
 
@@ -93,32 +88,25 @@ HTTP 接口：
 
 ### L4 MedicalEquipment
 
-这是本次核心修改。
-
-删除：
+保留联合字段：
 
 - `onDuty` / `on_duty`
+- `equipState`、`dutyDoctorId`、`departmentId`、`equipName`、`equipType`
 
 新增：
 
-- `state` / `state`：`AVAILABLE` / `OFF_DUTY` / `MAINTENANCE`
 - `equipCode`、`serviceZone`、`location`、`enabled`、时间戳
-
-保留：
-
-- `equipState`、`dutyDoctorId`、`departmentId`、`equipName`、`equipType`
 
 实体行为：
 
 - 实现 `EquipmentStateView`
-- `setState(MAINTENANCE)` 时同步 `equipState=MAINTENANCE`
-- 从维修恢复为可用时，运行状态回到 `IDLE`
+- 可分配条件：启用、`onDuty=true`、`equipState` 不是 `MAINTENANCE`
 
 ### L5 TechEquipmentRel
 
 - 字段与唯一约束保持 develop 原样。
 - 增补时间戳。
-- 分诊仍先按本表做适症匹配，再按仪器 `state` 过滤。
+- 分诊仍先按本表做适症匹配，再按仪器 `onDuty` 与 `equipState` 过滤。
 
 ### L6 ExamExecution
 
@@ -203,8 +191,7 @@ develop 统计李组 13 张业务表。本组实现以这 13 张为基线，另�
 2. 李组保存正式处方、处方头和开方预扣。
 3. 李组自建患者、挂号、缴费、签到、过敏史、病历主表。
 4. 李组自建带登录密码的 `doctor`、`department` 主档。
-5. 仪器继续使用布尔 `onDuty`。
-6. 主键使用 INT，关联键使用 `register_id`、`payment_id`、`deptment_id`。
+5. 主键使用 INT，关联键使用 `register_id`、`payment_id`、`deptment_id`。
 
 李组通过只读 DTO 读取这些跨组对象：`ExamCheckInView`、`PharmacyCheckInView`、`PrescriptionView`、`AllergyView`。
 
@@ -214,12 +201,12 @@ develop 统计李组 13 张业务表。本组实现以这 13 张为基线，另�
 
 本次修改发生在李组实现层，develop 目录中的联合文档尚未改写。若后续要把实现同步回 develop，建议至少更新：
 
-1. `01_三组总体实体类与字段.md` 的 L4：删除 `onDuty`，改为 `state`，并补充状态接口所需展示字段。
+1. `01_三组总体实体类与字段.md` 的 L4：保持 `onDuty`，可补充状态接口所需展示字段。
 2. `02_三组接口文档集合.md`、`07_沈李门诊检查处方与药房.md`：增加仪器状态查询与更新接口。
-3. 分诊说明：过滤条件由 `onDuty=0` 或 `equipState=MAINTENANCE`，改为 `state!=AVAILABLE`。
+3. 分诊说明：继续按 `onDuty=0` 或 `equipState=MAINTENANCE` 过滤。
 4. 如采纳 `PharmacyReview` 可空调整，同步修改 L10 的非空标记。
 
-在 develop 文档更新前，联调以本组状态接口返回的 `state` 为准。旧字段 `onDuty` 不再入库。
+联调以联合设计的 `onDuty` 为准。本组状态接口返回 `onDuty` 与 `equipState`。
 
 ---
 
@@ -227,14 +214,13 @@ develop 统计李组 13 张业务表。本组实现以这 13 张为基线，另�
 
 新库直接执行 `sql/01_li_schema.sql`。
 
-若已经按 develop 原稿建出 `medical_equipment.on_duty`：
+若已经按上一版脚本建出 `medical_equipment.state`：
 
 1. 执行 `sql/03_li_migrate_equipment_state.sql`
-2. 维修中的仪器转为 `MAINTENANCE`
-3. 其余按旧 `on_duty` 转为 `AVAILABLE` 或 `OFF_DUTY`
-4. 删除 `on_duty` 列
-
-迁移后，旧布尔值无法区分“未在岗”和“维修”。已处于维修的记录依赖当时的 `equip_state=MAINTENANCE` 才能正确转入新状态。
+2. `state=AVAILABLE` 转为 `on_duty=1`
+3. 其余转为 `on_duty=0`
+4. `state=MAINTENANCE` 时同步 `equip_state=MAINTENANCE`
+5. 删除 `state` 列
 
 ---
 
@@ -243,7 +229,7 @@ develop 统计李组 13 张业务表。本组实现以这 13 张为基线，另�
 | 项目 | develop 基线 | 本组实现 |
 | --- | --- | --- |
 | 李组主责表 | 13 张 | 13 张全部保留 |
-| 仪器在岗字段 | onDuty 布尔 | state 三态，并暴露状态接口 |
+| 仪器在岗字段 | onDuty 布尔 | 保持 onDuty，并暴露状态接口 |
 | 仪器运行状态 | equipState | 保留 |
 | 人员在岗字段 | exam_doctor / pharmacist.onDuty | 保留 |
 | 库存 | 不预扣 | 不预扣 |

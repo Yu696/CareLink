@@ -33,7 +33,7 @@ public interface MedicalEquipmentStateApi {
 
     /**
      * PUT /api/li/v1/medical-equipments/{equipmentId}/state
-     * 仅本组工作站可改状态；内部接口只读。
+     * 仅本组工作站可改 onDuty；内部接口只读。
      */
     EquipmentStateResponse updateEquipmentState(Long equipmentId, EquipmentStateUpdateRequest request);
 
