@@ -1,5 +1,6 @@
 package org.carelink.yu.medicalstaff;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -16,12 +17,17 @@ import org.carelink.common.BaseEntity;
 public class Department extends BaseEntity {
     private String departmentCode;
     private String departmentName;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long parentId;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String description;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String serviceScope;
-    @TableField(typeHandler = JacksonTypeHandler.class)
+    @TableField(typeHandler = JacksonTypeHandler.class, updateStrategy = FieldStrategy.ALWAYS)
     private List<String> keywords;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String location;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String phone;
     private Integer sortOrder;
     private String status;
