@@ -1,12 +1,18 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 
 /**
  * 缴费后发药与扣库存记录。同一处方只发药一次。
  */
+@TableName("pharmacy_dispense")
 public class PharmacyDispense {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private String prescriptionNo;
     private Long registrationId;

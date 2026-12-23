@@ -1,12 +1,18 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 
 /**
  * 检查项目与可执行仪器的适症匹配。
  */
+@TableName("tech_equipment_rel")
 public class TechEquipmentRel {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private Long medicalTechnologyId;
     private Long equipmentId;

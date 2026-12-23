@@ -1,12 +1,18 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 
 /**
  * AI 审方意见与药师最终决定。最终状态以 finalDecision 为准。
  */
+@TableName("pharmacy_review")
 public class PharmacyReview {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private String prescriptionNo;
     private Long registrationId;

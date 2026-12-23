@@ -1,5 +1,9 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import com.carelink.li.api.EquipmentStateView;
 import com.carelink.li.enums.EquipRuntimeState;
 
@@ -8,8 +12,10 @@ import java.time.Instant;
 /**
  * 检查检验仪器。在岗字段沿用联合设计 onDuty。
  */
+@TableName("medical_equipment")
 public class MedicalEquipment implements EquipmentStateView {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private String equipCode;
     private String equipName;

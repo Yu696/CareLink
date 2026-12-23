@@ -1,13 +1,19 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
  * 已缴费检查申请的执行、分诊与结果。examRequestId 由沈组生成。
  */
+@TableName("exam_execution")
 public class ExamExecution {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private Long examOrderId;
     private String examOrderNo;

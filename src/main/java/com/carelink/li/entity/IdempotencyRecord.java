@@ -1,12 +1,18 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 
 /**
  * 写接口幂等记录。联合约定写接口传 Idempotency-Key。
  */
+@TableName("idempotency_record")
 public class IdempotencyRecord {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private String caller;
     private String action;

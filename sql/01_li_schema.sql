@@ -1,7 +1,9 @@
 -- CareLink 李组 · 医技与药房
--- 数据库脚本 v1.0
--- 依据：CareLink-develop 三组联合设计 + 第二组精细化要求
--- 约定：BIGINT 主键；跨组只保存对方 ID，不建跨库外键；时间 DATETIME(3) UTC
+-- 数据库脚本 v1.1
+-- 依据：CareLink-develop 三组联合设计 + 第二组精细化要求 + 公共技术栈 ASSIGN_ID
+-- 约定：BIGINT 主键由服务端按 MyBatis-Plus ASSIGN_ID 生成，数据库不使用自增
+-- 跨组只保存对方 ID，不建跨库外键；时间 DATETIME(3) UTC
+-- 本脚本含 DROP TABLE IF EXISTS，仅允许在空的开发库执行。已有数据的库请改用 sql/04_li_schema_deploy.sql
 
 CREATE DATABASE IF NOT EXISTS carelink_li
   DEFAULT CHARACTER SET utf8mb4
@@ -33,7 +35,7 @@ SET FOREIGN_KEY_CHECKS = 1;
 
 -- L1 检查医生扩展
 CREATE TABLE exam_doctor (
-  id              BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+  id              BIGINT       NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成',
   doctor_id       BIGINT       NOT NULL COMMENT '余组 doctor.id',
   department_id   BIGINT       NOT NULL COMMENT '当前工作科室，引用余组 department.id',
   on_duty         TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否在岗：0否 1是',
@@ -47,7 +49,7 @@ CREATE TABLE exam_doctor (
 
 -- L2 药师扩展
 CREATE TABLE pharmacist (
-  id              BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键，不对外作为 pharmacistId',
+  id              BIGINT       NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成，不对外作为 pharmacistId',
   doctor_id       BIGINT       NOT NULL COMMENT '余组 doctor.id，跨组 pharmacistId 取该值',
   department_id   BIGINT       NOT NULL COMMENT '药房科室',
   on_duty         TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否在岗：0否 1是',
@@ -60,7 +62,7 @@ CREATE TABLE pharmacist (
 
 -- L3 检查检验项目字典
 CREATE TABLE medical_technology (
-  id                   BIGINT         NOT NULL AUTO_INCREMENT COMMENT 'medicalTechnologyId',
+  id                   BIGINT         NOT NULL COMMENT 'medicalTechnologyId，服务端 ASSIGN_ID 生成',
   tech_code            VARCHAR(64)    NOT NULL COMMENT '项目编码',
   tech_name            VARCHAR(128)   NOT NULL COMMENT '项目名称',
   tech_type            VARCHAR(16)    NOT NULL COMMENT 'CHECK / INSPECTION',
@@ -80,7 +82,7 @@ CREATE TABLE medical_technology (
 
 -- L4 检查检验仪器。在岗字段沿用联合设计 on_duty
 CREATE TABLE medical_equipment (
-  id              BIGINT        NOT NULL AUTO_INCREMENT COMMENT 'equipmentId',
+  id              BIGINT        NOT NULL COMMENT 'equipmentId，服务端 ASSIGN_ID 生成',
   equip_code      VARCHAR(64)   NOT NULL COMMENT '仪器编码',
   equip_name      VARCHAR(128)  NOT NULL COMMENT '仪器名称',
   equip_type      VARCHAR(32)   NOT NULL COMMENT '仪器类型，与 required_equip_type 匹配',
@@ -103,7 +105,7 @@ CREATE TABLE medical_equipment (
 
 -- L5 项目与仪器匹配
 CREATE TABLE tech_equipment_rel (
-  id                      BIGINT      NOT NULL AUTO_INCREMENT,
+  id                      BIGINT      NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成',
   medical_technology_id   BIGINT      NOT NULL COMMENT '检查项目',
   equipment_id            BIGINT      NOT NULL COMMENT '可执行仪器',
   enabled                 TINYINT(1)  NOT NULL DEFAULT 1 COMMENT '是否启用',
@@ -118,7 +120,7 @@ CREATE TABLE tech_equipment_rel (
 
 -- L12 药品与库存。联合设计约定不预扣
 CREATE TABLE drug_info (
-  id                BIGINT         NOT NULL AUTO_INCREMENT COMMENT 'drugId',
+  id                BIGINT         NOT NULL COMMENT 'drugId，服务端 ASSIGN_ID 生成',
   drug_code         VARCHAR(64)    NOT NULL COMMENT '药品编码',
   drug_name         VARCHAR(128)   NOT NULL COMMENT '名称',
   drug_format       VARCHAR(64)    NULL COMMENT '规格',
@@ -140,7 +142,7 @@ CREATE TABLE drug_info (
 
 -- 药品相互作用，支撑 LI-DRUG-04
 CREATE TABLE drug_interaction (
-  id            BIGINT        NOT NULL AUTO_INCREMENT,
+  id            BIGINT        NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成',
   drug_id_a     BIGINT        NOT NULL COMMENT '药品 A，约定 drug_id_a < drug_id_b',
   drug_id_b     BIGINT        NOT NULL COMMENT '药品 B',
   severity      VARCHAR(16)   NOT NULL COMMENT 'MILD / MODERATE / SEVERE',
@@ -156,7 +158,7 @@ CREATE TABLE drug_interaction (
 
 -- L6 检查执行
 CREATE TABLE exam_execution (
-  id                     BIGINT         NOT NULL AUTO_INCREMENT,
+  id                     BIGINT         NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成',
   exam_order_id          BIGINT         NOT NULL COMMENT '沈组总单',
   exam_order_no          VARCHAR(32)    NOT NULL COMMENT '沈组总单号快照',
   exam_request_id        BIGINT         NOT NULL COMMENT '沈组分项，幂等接收键',
@@ -195,7 +197,7 @@ CREATE TABLE exam_execution (
 
 -- L7 检查候检队列
 CREATE TABLE exam_queue (
-  id                BIGINT       NOT NULL AUTO_INCREMENT,
+  id                BIGINT       NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成',
   exam_request_id   BIGINT       NOT NULL COMMENT '检查分项',
   registration_id   BIGINT       NOT NULL COMMENT '挂号单',
   patient_id        BIGINT       NOT NULL COMMENT '患者',
@@ -219,7 +221,7 @@ CREATE TABLE exam_queue (
 
 -- L8 检查完成后的 AI 诊断
 CREATE TABLE ai_diagnosis_advice (
-  id                 BIGINT       NOT NULL AUTO_INCREMENT COMMENT 'adviceId',
+  id                 BIGINT       NOT NULL COMMENT 'adviceId，服务端 ASSIGN_ID 生成',
   exam_order_id      BIGINT       NOT NULL COMMENT '检查总单',
   registration_id    BIGINT       NOT NULL COMMENT '挂号单',
   patient_id         BIGINT       NOT NULL COMMENT '患者',
@@ -236,7 +238,7 @@ CREATE TABLE ai_diagnosis_advice (
 
 -- L9 药房叫号队列
 CREATE TABLE pharmacy_queue (
-  id               BIGINT       NOT NULL AUTO_INCREMENT,
+  id               BIGINT       NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成',
   prescription_no  VARCHAR(32)  NOT NULL COMMENT '沈组处方号',
   registration_id  BIGINT       NOT NULL COMMENT '挂号单',
   patient_id       BIGINT       NOT NULL COMMENT '患者',
@@ -256,7 +258,7 @@ CREATE TABLE pharmacy_queue (
 
 -- L10 AI 审方意见与药师最终决定
 CREATE TABLE pharmacy_review (
-  id               BIGINT         NOT NULL AUTO_INCREMENT,
+  id               BIGINT         NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成',
   prescription_no  VARCHAR(32)    NOT NULL COMMENT '处方号',
   registration_id  BIGINT         NOT NULL COMMENT '挂号单',
   patient_id       BIGINT         NOT NULL COMMENT '患者',
@@ -275,7 +277,7 @@ CREATE TABLE pharmacy_review (
 
 -- L11 缴费后发药与扣库存记录
 CREATE TABLE pharmacy_dispense (
-  id               BIGINT       NOT NULL AUTO_INCREMENT,
+  id               BIGINT       NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成',
   prescription_no  VARCHAR(32)  NOT NULL COMMENT '处方号',
   registration_id  BIGINT       NOT NULL COMMENT '挂号单',
   patient_id       BIGINT       NOT NULL COMMENT '患者',
@@ -292,7 +294,7 @@ CREATE TABLE pharmacy_dispense (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='缴费后发药与扣库存记录';
 
 CREATE TABLE pharmacy_dispense_item (
-  id                    BIGINT         NOT NULL AUTO_INCREMENT,
+  id                    BIGINT         NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成',
   dispense_id           BIGINT         NOT NULL COMMENT '发药记录',
   prescription_no       VARCHAR(32)    NOT NULL COMMENT '处方号',
   prescription_item_id  BIGINT         NOT NULL COMMENT '沈组处方行 ID',
@@ -311,7 +313,7 @@ CREATE TABLE pharmacy_dispense_item (
 
 -- L13 AI 留痕
 CREATE TABLE ai_invoke_log (
-  id                 BIGINT       NOT NULL AUTO_INCREMENT,
+  id                 BIGINT       NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成',
   scene              VARCHAR(32)  NOT NULL COMMENT 'ASSIGN / DIAGNOSIS / PHARMACY_REVIEW',
   biz_id             VARCHAR(64)  NOT NULL COMMENT '分诊 examRequestId，诊断 examOrderId，审方 prescriptionNo',
   request_id         VARCHAR(64)  NULL COMMENT '公共 AI requestId',
@@ -329,7 +331,7 @@ CREATE TABLE ai_invoke_log (
 
 -- 写接口幂等
 CREATE TABLE idempotency_record (
-  id                BIGINT        NOT NULL AUTO_INCREMENT,
+  id                BIGINT        NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成',
   caller            VARCHAR(64)   NOT NULL COMMENT '调用身份',
   action            VARCHAR(64)   NOT NULL COMMENT '动作',
   idempotency_key   VARCHAR(64)   NOT NULL COMMENT 'Idempotency-Key',

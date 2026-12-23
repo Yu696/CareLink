@@ -1,12 +1,18 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 
 /**
  * 检查全部完成后的 AI 诊断建议，只供门诊医生参考。
  */
+@TableName("ai_diagnosis_advice")
 public class AiDiagnosisAdvice {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private Long examOrderId;
     private Long registrationId;

@@ -1,13 +1,19 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
  * 检查检验项目字典。沈组建单必须以本表名称、类型、单价做快照。
  */
+@TableName("medical_technology")
 public class MedicalTechnology {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private String techCode;
     private String techName;

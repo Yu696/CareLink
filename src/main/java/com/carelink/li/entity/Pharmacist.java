@@ -1,12 +1,18 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 
 /**
  * 药师业务扩展。跨组 pharmacistId 仍取余组 doctor.id。
  */
+@TableName("pharmacist")
 public class Pharmacist {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private Long doctorId;
     private Long departmentId;

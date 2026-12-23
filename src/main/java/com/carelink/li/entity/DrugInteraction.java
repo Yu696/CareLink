@@ -1,12 +1,18 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 
 /**
  * 药品相互作用知识，支撑 LI-DRUG-04。知识不足时接口返回 unchecked=true。
  */
+@TableName("drug_interaction")
 public class DrugInteraction {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private Long drugIdA;
     private Long drugIdB;

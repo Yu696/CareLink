@@ -1,12 +1,18 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 
 /**
  * 检查候检队列。分诊前 equipmentId 为空，分配完成后才允许叫号。
  */
+@TableName("exam_queue")
 public class ExamQueue {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private Long examRequestId;
     private Long registrationId;

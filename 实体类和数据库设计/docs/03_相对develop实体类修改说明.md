@@ -13,6 +13,7 @@
 3. 本组只补充执行所需列，不把沈组、余组主责表搬回李组库。
 4. 第二组精细化稿与联合设计冲突时，以联合设计为准。
 5. 仪器在岗字段保持 `OnDuty`，并对外暴露状态接口；维修继续使用 `equipState=MAINTENANCE`。
+6. 主键按公共技术栈由服务端 `ASSIGN_ID` 生成，DDL 不使用 `AUTO_INCREMENT`。
 
 ---
 
@@ -212,7 +213,9 @@ develop 统计李组 13 张业务表。本组实现以这 13 张为基线，另�
 
 ## 7. 兼容与迁移
 
-新库直接执行仓库根目录的 `sql/01_li_schema.sql`。
+空开发库直接执行仓库根目录的 `sql/01_li_schema.sql`。该脚本含 `DROP TABLE`，已有数据的库改用 `sql/04_li_schema_deploy.sql`。
+
+主键已按公共技术栈改为服务端 `ASSIGN_ID`，DDL 不再使用 `AUTO_INCREMENT`。若库是按旧版脚本建出、主键仍自增，执行 `sql/05_li_migrate_drop_auto_increment.sql`。
 
 若已经按上一版脚本建出 `medical_equipment.state`：
 
@@ -235,3 +238,4 @@ develop 统计李组 13 张业务表。本组实现以这 13 张为基线，另�
 | 库存 | 不预扣 | 不预扣 |
 | 跨组主数据 | 沈组 / 余组 | 只读引用 |
 | 内部增补表 | 无 | 相互作用、发药明细、幂等记录 |
+| 主键生成 | 服务端生成 BIGINT | MyBatis-Plus ASSIGN_ID，无 AUTO_INCREMENT |

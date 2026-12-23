@@ -1,13 +1,19 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
  * 发药扣库存明细，用于防止重复扣减并对账。
  */
+@TableName("pharmacy_dispense_item")
 public class PharmacyDispenseItem {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private Long dispenseId;
     private String prescriptionNo;

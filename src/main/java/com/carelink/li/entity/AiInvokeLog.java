@@ -1,12 +1,18 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 
 /**
  * 分诊、诊断、审方 AI 留痕。scene 与公共 AI 的 sceneCode 同名。
  */
+@TableName("ai_invoke_log")
 public class AiInvokeLog {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private String scene;
     private String bizId;

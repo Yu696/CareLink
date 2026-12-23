@@ -1,12 +1,18 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 
 /**
  * 药房叫号队列。入队前必须确认沈组药房签到。
  */
+@TableName("pharmacy_queue")
 public class PharmacyQueue {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private String prescriptionNo;
     private Long registrationId;

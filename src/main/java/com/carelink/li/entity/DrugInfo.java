@@ -1,13 +1,19 @@
 package com.carelink.li.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
  * 药品与库存。联合设计约定不预扣，stockQuantity 即当前真实库存。
  */
+@TableName("drug_info")
 public class DrugInfo {
 
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private String drugCode;
     private String drugName;
