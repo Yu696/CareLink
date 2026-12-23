@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -282,7 +283,7 @@ public class PaymentService {
             throw new BusinessException(ErrorCode.PAY_STATE_CONFLICT);
         if (!mockEnabled) throw new BusinessException(ErrorCode.PAY_MOCK_DISABLED);
 
-        Instant now = Instant.now();
+        Instant now = now();
         int updated = orders.update(null, Wrappers.<PaymentOrder>lambdaUpdate()
                 .eq(PaymentOrder::getId, order.getId())
                 .eq(PaymentOrder::getStatus, PENDING)
@@ -319,7 +320,7 @@ public class PaymentService {
         if (CLOSED.equals(order.getStatus())) return closeVO(order);
         if (!PENDING.equals(order.getStatus())) throw new BusinessException(ErrorCode.PAY_STATE_CONFLICT);
 
-        Instant now = Instant.now();
+        Instant now = now();
         int updated = orders.update(null, Wrappers.<PaymentOrder>lambdaUpdate()
                 .eq(PaymentOrder::getId, order.getId())
                 .eq(PaymentOrder::getStatus, PENDING)
@@ -354,7 +355,7 @@ public class PaymentService {
         if (tx == null || !"SUCCESS".equals(tx.getStatus()))
             throw new BusinessException(ErrorCode.PAY_STATE_CONFLICT);
 
-        Instant now = Instant.now();
+        Instant now = now();
         int updated = orders.update(null, Wrappers.<PaymentOrder>lambdaUpdate()
                 .eq(PaymentOrder::getId, order.getId())
                 .eq(PaymentOrder::getStatus, PAID)
@@ -518,6 +519,11 @@ public class PaymentService {
 
     private static String plain(BigDecimal value) {
         return value.stripTrailingZeros().toPlainString();
+    }
+
+    /** 数据库列为 DATETIME(3)，接口时间统一截断到毫秒。 */
+    private static Instant now() {
+        return Instant.now().truncatedTo(ChronoUnit.MILLIS);
     }
 
     // ---------------------------------------------------------- 查询辅助
