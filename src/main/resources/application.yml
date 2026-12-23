@@ -4,6 +4,9 @@ server:
 spring:
   application:
     name: carelink-li-medtech
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
   datasource:
     url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:carelink_li}?serverTimezone=UTC&characterEncoding=utf8
     username: ${DB_USERNAME:carelink_li}
