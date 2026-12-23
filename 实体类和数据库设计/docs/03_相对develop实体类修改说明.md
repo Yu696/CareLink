@@ -212,11 +212,11 @@ develop 统计李组 13 张业务表。本组实现以这 13 张为基线，另�
 
 ## 7. 兼容与迁移
 
-新库直接执行 `sql/01_li_schema.sql`。
+新库直接执行仓库根目录的 `sql/01_li_schema.sql`。
 
 若已经按上一版脚本建出 `medical_equipment.state`：
 
-1. 执行 `sql/03_li_migrate_equipment_state.sql`
+1. 执行仓库根目录的 `sql/03_li_migrate_equipment_state.sql`
 2. `state=AVAILABLE` 转为 `on_duty=1`
 3. 其余转为 `on_duty=0`
 4. `state=MAINTENANCE` 时同步 `equip_state=MAINTENANCE`
