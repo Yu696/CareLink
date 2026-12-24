@@ -1,0 +1,50 @@
+name: carelink-yu
+x-common: &common
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    options: {max-size: "10m", max-file: "3"}
+  pull_policy: never
+x-discovery: &discovery
+  SPRING_PROFILES_ACTIVE: nacos
+  CARELINK_BIND: 0.0.0.0
+  CARELINK_NACOS_ADDR: nacos:8848
+  CARELINK_NACOS_USERNAME: carelink-yu
+  CARELINK_NACOS_PASSWORD: ${NACOS_YU:?}
+  SPRING_CLOUD_INETUTILS_PREFERRED_NETWORKS_0: ${DISCOVERY_PREFIX:?}
+services:
+  yu:
+    <<: *common
+    image: ${YU_IMAGE:?}
+    mem_limit: 640m
+    networks: [discovery, data]
+    environment:
+      <<: *discovery
+      JAVA_TOOL_OPTIONS: "-Xms96m -Xmx340m -Duser.home=/tmp"
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      CARELINK_JWT_KEY: ${JWT_KEY:?}
+      CARELINK_SERVICE_TOKEN: ${SERVICE_TOKEN:?}
+      CARELINK_PAYMENT_MOCK_ENABLED: "true"
+  gateway:
+    <<: *common
+    image: ${GATEWAY_IMAGE:?}
+    mem_limit: 448m
+    networks: [discovery, frontend]
+    environment:
+      <<: *discovery
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx220m -Duser.home=/tmp"
+      CARELINK_WEB_ORIGIN: http://127.0.0.1:18082
+  web:
+    <<: *common
+    image: ${WEB_IMAGE:?}
+    mem_limit: 64m
+    networks: [frontend]
+    ports: ["127.0.0.1:18082:8080"]
+networks:
+  frontend: {}
+  data: {external: true, name: carelink_data}
+  discovery: {external: true, name: carelink_discovery}
