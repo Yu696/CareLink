@@ -9,12 +9,16 @@ import java.util.List;
 import java.util.UUID;
 import org.carelink.common.BusinessException;
 import org.carelink.common.ErrorCode;
+import org.carelink.yu.auth.ServiceIdentity;
 import org.carelink.yu.payment.PaymentService.PaymentCreate;
 import org.carelink.yu.payment.PaymentService.PaymentItemCreate;
 import org.carelink.yu.schedule.support.AbstractDbIntegrationTest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import static org.hamcrest.Matchers.containsString;
@@ -54,6 +58,17 @@ class PaymentMysqlIntegrationTest extends AbstractDbIntegrationTest {
     }
 
     private static RequestPostProcessor patient() { return asRole(1002, "PATIENT"); }
+
+    /** 直接调用跨组 service 方法时，模拟认证后的服务身份（principal = ServiceIdentity）。 */
+    private static void asService(ServiceIdentity identity) {
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(identity, null, List.of()));
+    }
+
+    @AfterEach
+    void clearServiceIdentity() {
+        SecurityContextHolder.clearContext();
+    }
 
     private static String suffix() {
         return UUID.randomUUID().toString().replace("-", "").substring(0, 10);
@@ -134,6 +149,16 @@ class PaymentMysqlIntegrationTest extends AbstractDbIntegrationTest {
         mockMvc.perform(post("/api/v1/pay/orders/" + no + "/pay").with(patient()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(43005));
 
+        // 挂号缴费单不可通过跨组内部方法查询、退款、关闭
+        asService(ServiceIdentity.SHEN);
+        assertCode(ErrorCode.FORBIDDEN, () -> payments.findInternal(no));
+        assertCode(ErrorCode.FORBIDDEN, () -> payments.refundFullInternal(no, "REGISTRATION", bizNo, "REG_CANCEL", null));
+        assertCode(ErrorCode.FORBIDDEN, () -> payments.closeUnpaidInternal(no, "REGISTRATION", bizNo, "REG_CANCEL"));
+        assertCode(ErrorCode.FORBIDDEN, () -> payments.createOrderInternal(new PaymentCreate("REGISTRATION",
+                "REG-CROSS-" + suffix(), 1002L, 2001L, "挂号费", new BigDecimal("10.00"),
+                List.of(item(101L, "REGISTRATION_FEE", "普通号", "10.00", "1", "10.00")))));
+        SecurityContextHolder.clearContext();
+
         // 未支付关闭与重复关闭
         String closeBizNo = "REG-MYSQL-" + suffix();
         var toClose = payments.createOrder(new PaymentCreate("REGISTRATION", closeBizNo, 1002L, 2001L, "挂号费",
@@ -149,6 +174,7 @@ class PaymentMysqlIntegrationTest extends AbstractDbIntegrationTest {
 
     @Test
     void crossGroupInpatientExamPrescriptionOnMysql() throws Exception {
+        asService(ServiceIdentity.SHEN);
         String jsNo = "JS-MYSQL-" + suffix();
         PaymentCreate inpatient = new PaymentCreate("INPATIENT_SETTLEMENT", jsNo, 1002L, 2001L, "住院结算费用",
                 new BigDecimal("350.00"), List.of(
@@ -179,6 +205,7 @@ class PaymentMysqlIntegrationTest extends AbstractDbIntegrationTest {
         // 患者 Web 支付住院单（不触发挂号流程）
         mockMvc.perform(post("/api/v1/pay/orders/" + no + "/pay").with(patient()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PAID"));
+        asService(ServiceIdentity.SHEN);
         var paidInternal = payments.findInternal(no);
         assertEquals("PAID", paidInternal.status());
         assertNotNull(paidInternal.transactionNo());
@@ -212,12 +239,26 @@ class PaymentMysqlIntegrationTest extends AbstractDbIntegrationTest {
         assertEquals(closed.closedAt(),
                 payments.closeUnpaidInternal(exam.payOrderNo(), "EXAM_ORDER", exNo, "EXAM_CANCEL").closedAt());
 
-        // 药费：授权代办付款后缺药全退
+        // 业务范围：沈组不能操作药费；李组不能操作住院/检查
         String rxNo = "RX-MYSQL-" + suffix();
-        var rx = payments.createOrderInternal(new PaymentCreate("PRESCRIPTION", rxNo, 1002L, 2001L, "药费",
-                new BigDecimal("45.50"), List.of(item(7001L, "DRUG_FEE", "阿莫西林", "45.50", "1", "45.50"))));
+        PaymentCreate rxCreate = new PaymentCreate("PRESCRIPTION", rxNo, 1002L, 2001L, "药费",
+                new BigDecimal("45.50"), List.of(item(7001L, "DRUG_FEE", "阿莫西林", "45.50", "1", "45.50")));
+        assertCode(ErrorCode.FORBIDDEN, () -> payments.createOrderInternal(rxCreate));
+        asService(ServiceIdentity.LI);
+        assertCode(ErrorCode.FORBIDDEN, () -> payments.findInternal(no));
+        assertCode(ErrorCode.FORBIDDEN, () -> payments.refundFullInternal(no, "INPATIENT_SETTLEMENT", jsNo,
+                "INPATIENT_CANCEL", null));
+        assertCode(ErrorCode.FORBIDDEN, () -> payments.closeUnpaidInternal(exam.payOrderNo(), "EXAM_ORDER", exNo,
+                "EXAM_CANCEL"));
+        assertCode(ErrorCode.FORBIDDEN, () -> payments.createOrderInternal(new PaymentCreate("EXAM_ORDER",
+                "EX-LI-" + suffix(), 1002L, 2001L, "检查费", new BigDecimal("20.00"),
+                List.of(item(9001L, "EXAM_FEE", "血常规", "20.00", "1", "20.00")))));
+
+        // 药费：授权代办付款后缺药全退（李组）
+        var rx = payments.createOrderInternal(rxCreate);
         mockMvc.perform(post("/api/v1/pay/orders/" + rx.payOrderNo() + "/pay").with(patient()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PAID"));
+        asService(ServiceIdentity.LI);
         var rxRefund = payments.refundFullInternal(rx.payOrderNo(), "PRESCRIPTION", rxNo, "OUT_OF_STOCK", "缺药");
         assertEquals("SUCCESS", rxRefund.status());
         assertEquals("REFUNDED", payments.findInternal(rx.payOrderNo()).status());

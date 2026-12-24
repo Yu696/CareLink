@@ -502,6 +502,68 @@ class PaymentApiTest {
     }
 
     @Test
+    void crossGroupServiceIdentityEnforcesPaymentScope() throws Exception {
+        String shen = secret;
+        String li = secret + "-li";
+        var reg = createReg("REG-SCOPE-001", "10.00");
+        String regNo = reg.payOrderNo();
+
+        // 挂号缴费单不可通过任何跨组接口查询、退款或关闭
+        web.perform(get("/internal/v1/pay/orders/" + regNo).header("X-Service-Token", shen))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value(403));
+        web.perform(get("/internal/v1/pay/orders/" + regNo).header("X-Service-Token", li))
+                .andExpect(status().isForbidden());
+        web.perform(post("/internal/v1/pay/refunds").header("X-Service-Token", shen)
+                        .header("Idempotency-Key", "scope-reg-refund").contentType("application/json")
+                        .content("{\"payOrderNo\":\"" + regNo + "\",\"bizType\":\"REGISTRATION\",\"bizOrderNo\":\"REG-SCOPE-001\",\"reasonCode\":\"REG_CANCEL\"}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value(403));
+        web.perform(post("/internal/v1/pay/orders/" + regNo + "/close").header("X-Service-Token", shen)
+                        .header("Idempotency-Key", "scope-reg-close").contentType("application/json")
+                        .content("{\"bizType\":\"REGISTRATION\",\"bizOrderNo\":\"REG-SCOPE-001\",\"reasonCode\":\"REG_CANCEL\"}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value(403));
+
+        // 沈组建检查单；李组不能查询或关闭检查单
+        String examBody = """
+                {"bizType":"EXAM_ORDER","bizOrderNo":"SC-EX-001","userId":"1002","patientId":"2001","title":"检查费",
+                 "amount":20.00,"items":[{"sourceId":"9001","itemType":"EXAM_FEE","itemName":"血常规","unitPrice":20.00,"quantity":1,"amount":20.00}]}
+                """;
+        var exam = web.perform(post("/internal/v1/pay/orders").header("X-Service-Token", shen)
+                        .header("Idempotency-Key", "scope-ex-1").contentType("application/json").content(examBody))
+                .andExpect(status().isOk()).andReturn();
+        String examNo = json.readTree(exam.getResponse().getContentAsString()).at("/data/payOrderNo").asText();
+        web.perform(get("/internal/v1/pay/orders/" + examNo).header("X-Service-Token", li))
+                .andExpect(status().isForbidden());
+        String closeExam = "{\"bizType\":\"EXAM_ORDER\",\"bizOrderNo\":\"SC-EX-001\",\"reasonCode\":\"EXAM_CANCEL\"}";
+        web.perform(post("/internal/v1/pay/orders/" + examNo + "/close").header("X-Service-Token", li)
+                        .header("Idempotency-Key", "scope-ex-li").contentType("application/json").content(closeExam))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value(403));
+        web.perform(post("/internal/v1/pay/orders/" + examNo + "/close").header("X-Service-Token", shen)
+                        .header("Idempotency-Key", "scope-ex-shen").contentType("application/json").content(closeExam))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("CLOSED"));
+
+        // 沈组不能建药费单；李组可以；两组使用同一 Idempotency-Key 互不影响
+        String rxBody = """
+                {"bizType":"PRESCRIPTION","bizOrderNo":"SC-RX-001","userId":"1002","patientId":"2002","title":"药费",
+                 "amount":45.50,"items":[{"sourceId":"7001","itemType":"DRUG_FEE","itemName":"阿莫西林","unitPrice":45.50,"quantity":1,"amount":45.50}]}
+                """;
+        web.perform(post("/internal/v1/pay/orders").header("X-Service-Token", shen)
+                        .header("Idempotency-Key", "shared-key").contentType("application/json").content(rxBody))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value(403));
+        var rx = web.perform(post("/internal/v1/pay/orders").header("X-Service-Token", li)
+                        .header("Idempotency-Key", "shared-key").contentType("application/json").content(rxBody))
+                .andExpect(status().isOk()).andReturn();
+        String rxNo = json.readTree(rx.getResponse().getContentAsString()).at("/data/payOrderNo").asText();
+        web.perform(post("/internal/v1/pay/orders").header("X-Service-Token", shen)
+                        .header("Idempotency-Key", "shared-key").contentType("application/json")
+                        .content(examBody.replace("SC-EX-001", "SC-EX-002")))
+                .andExpect(status().isOk());
+        web.perform(get("/internal/v1/pay/orders/" + rxNo).header("X-Service-Token", shen))
+                .andExpect(status().isForbidden());
+        web.perform(get("/internal/v1/pay/orders/" + rxNo).header("X-Service-Token", li))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.bizType").value("PRESCRIPTION"));
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void registrationPayRejectedWhenRegistrationPortMissing() throws Exception {
         String patient = login("demo_patient");
@@ -512,7 +574,7 @@ class PaymentApiTest {
         try {
             web.perform(post("/api/v1/pay/orders/" + blocked.payOrderNo() + "/pay").header("Authorization", patient))
                     .andExpect(status().isServiceUnavailable())
-                    .andExpect(jsonPath("$.code").value(503));
+                    .andExpect(jsonPath("$.code").value(42504));
             web.perform(get("/api/v1/pay/orders/" + blocked.payOrderNo()).header("Authorization", patient))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("PENDING_PAYMENT"))

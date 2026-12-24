@@ -1,36 +1,98 @@
 package org.carelink.yu.registration.support;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.carelink.common.BusinessException;
 import org.carelink.common.ErrorCode;
+import org.carelink.yu.medicalstaff.DepartmentService;
 import org.carelink.yu.medicalstaff.DoctorService;
 import org.carelink.yu.registration.mapper.ScheduleReadMapper;
+import org.carelink.yu.registration.mapper.ScheduleSlotRow;
 import org.carelink.yu.registration.mapper.SlotContextRow;
+import org.carelink.yu.schedule.dto.SlotContext;
+import org.carelink.yu.schedule.mapper.ScheduleSlotMapper;
+import org.carelink.yu.schedule.service.ScheduleInternalService;
+import org.carelink.yu.schedule.support.ScheduleException;
 import org.springframework.stereotype.Component;
 
 /**
- * 排班与人员主数据访问入口。
- * 门诊资格与医生账号映射已接入 BASE-06/07；排班只读投影待杨的 SCH-01 交付后替换。
+ * 排班与人员主数据访问入口：SCH-01、BASE-06/07 均调用对应模块的组内 Java 方法；
+ * 仅查号列表/批量时钟投影仍使用只读 SQL 投影。
  */
 @Component
 @RequiredArgsConstructor
 public class ScheduleGateway {
     private final ScheduleReadMapper schedules;
+    private final ScheduleInternalService scheduleInternal;
+    private final ScheduleSlotMapper scheduleSlots;
     private final DoctorService doctors;
+    private final DepartmentService departments;
 
-    /** SCH-01 getSlotContext(scheduleId, slotId, forUpdate). */
+    /** SCH-01 getSlotContext(scheduleId, slotId, forUpdate)，投影为挂号模块内部视图。 */
     public SlotContextRow getSlotContext(long scheduleId, long slotId, boolean forUpdate) {
-        if (forUpdate) {
-            schedules.lockSlot(scheduleId, slotId);
+        SlotContext sc;
+        try {
+            sc = scheduleInternal.getSlotContext(scheduleId, slotId, forUpdate);
+        } catch (ScheduleException e) {
+            return null;
         }
-        return schedules.findSlotContext(scheduleId, slotId);
+        SlotContextRow row = new SlotContextRow();
+        row.setWeekPlanId(sc.weekPlanId());
+        row.setPlanStatus(sc.weekPlanStatus() == null ? null : sc.weekPlanStatus().name());
+        row.setScheduleId(sc.scheduleId());
+        row.setScheduleStatus(sc.scheduleStatus() == null ? null : sc.scheduleStatus().name());
+        row.setScheduleVersion(sc.scheduleVersion());
+        row.setSlotId(sc.slotId());
+        row.setSlotStatus(sc.slotStatus() == null ? null : sc.slotStatus().name());
+        row.setSlotVersion(sc.slotVersion());
+        row.setDepartmentId(sc.departmentId());
+        row.setDoctorId(sc.doctorId());
+        row.setRoomId(sc.roomId());
+        row.setRoomName(sc.roomName());
+        row.setShiftPeriodId(sc.shiftPeriodId());
+        row.setShiftPeriodName(sc.shiftPeriodName());
+        row.setWorkDate(sc.workDate());
+        row.setStartTime(local(sc.slotStartTime()));
+        row.setEndTime(local(sc.slotEndTime()));
+        row.setCapacity(sc.capacity());
+        row.setBookedCount(sc.bookedCount());
+        row.setHeldCount(sc.heldCount());
+        row.setRegistrationLevelId(sc.registrationLevelId());
+        row.setRegistrationLevelName(sc.registrationLevelName());
+        row.setRegistrationFee(sc.registrationFee());
+
+        try {
+            row.setDepartmentName(departments.getBrief(sc.departmentId()).departmentName());
+        } catch (BusinessException ignored) {
+            row.setDepartmentName(null);
+        }
+        boolean qualified = false;
+        DoctorService.DoctorBrief brief = null;
+        try {
+            brief = doctors.getInDepartment(sc.doctorId(), sc.departmentId());
+            qualified = true;
+        } catch (BusinessException e) {
+            try {
+                brief = doctors.getBrief(sc.doctorId(), null, null, false);
+            } catch (BusinessException ignored) {
+                brief = null;
+            }
+        }
+        row.setOutpatientQualified(qualified);
+        if (brief != null) {
+            row.setDoctorName(brief.doctorName());
+            row.setDoctorTitle(brief.title());
+        }
+        return row;
     }
 
     public SlotContextRow getSlotContext(long scheduleId, long slotId) {
         return getSlotContext(scheduleId, slotId, false);
     }
 
+    /** 锁定排班行以串行分配 queueNo。 */
     public void lockSchedule(long scheduleId) {
         schedules.lockSchedule(scheduleId);
     }
@@ -39,8 +101,20 @@ public class ScheduleGateway {
         schedules.lockSlot(scheduleId, slotId);
     }
 
-    public org.carelink.yu.registration.mapper.ScheduleSlotRow findSlotById(long slotId) {
-        return schedules.findSlotById(slotId);
+    public ScheduleSlotRow findSlotById(long slotId) {
+        var slot = scheduleSlots.selectById(slotId);
+        if (slot == null) return null;
+        ScheduleSlotRow row = new ScheduleSlotRow();
+        row.setSlotId(slot.getId());
+        row.setScheduleId(slot.getScheduleId());
+        row.setStartTime(slot.getStartTime());
+        row.setEndTime(slot.getEndTime());
+        row.setCapacity(slot.getCapacity());
+        row.setBookedCount(slot.getBookedCount());
+        row.setHeldCount(slot.getHeldCount());
+        row.setStatus(slot.getStatus() == null ? null : slot.getStatus().name());
+        row.setVersion(slot.getVersion());
+        return row;
     }
 
     /** BASE-06：复用刘的 DoctorService 复核本科室门诊资格。 */
@@ -82,5 +156,9 @@ public class ScheduleGateway {
 
     public List<Long> scheduleIdsOfDoctor(long doctorId) {
         return schedules.findScheduleIdsByDoctor(doctorId);
+    }
+
+    private static LocalDateTime local(java.time.Instant instant) {
+        return instant == null ? null : LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 }

@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.carelink.common.BusinessException;
 import org.carelink.common.ErrorCode;
 import org.carelink.yu.auth.LoginUser;
+import org.carelink.yu.auth.ServiceIdentity;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
@@ -108,9 +109,11 @@ public class PaymentService {
         return doCreate(validateCreate(create, false));
     }
 
-    /** PAY-C01：跨组建单，仅接受住院结算、检查、药费。 */
+    /** PAY-C01：跨组建单，仅接受住院结算、检查、药费；按服务身份校验业务范围。 */
     @Transactional
     public PaymentOrderCreateVO createOrderInternal(PaymentCreate create) {
+        if (create == null) throw new BusinessException(ErrorCode.INVALID);
+        ServiceIdentity.current().requirePayment(create.bizType());
         return doCreate(validateCreate(create, true));
     }
 
@@ -139,27 +142,32 @@ public class PaymentService {
         return findPayment(payOrderNo, bizType, bizOrderNo, actorUserId, false);
     }
 
-    /** PAY-C04：跨组关闭未支付单。 */
+    /** PAY-C04：跨组关闭未支付单；按缴费单业务类型校验服务身份范围（挂号费不可跨组关闭）。 */
     @Transactional
     public CloseVO closeUnpaidInternal(String payOrderNo, String bizType, String bizOrderNo, String reasonCode) {
-        if (reasonCode == null || reasonCode.isBlank()) throw new BusinessException(ErrorCode.INVALID);
         var order = orderByNo(payOrderNo);
+        ServiceIdentity.current().requirePayment(order.getBizType());
+        if (reasonCode == null || reasonCode.isBlank()) throw new BusinessException(ErrorCode.INVALID);
         if (!CLOSE_REASONS.contains(reasonCode) || !closeReasons(order.getBizType()).contains(reasonCode))
             throw new BusinessException(ErrorCode.INVALID);
         return doClose(payOrderNo, bizType, bizOrderNo, reasonCode);
     }
 
-    /** PAY-C03：跨组全额退款。 */
+    /** PAY-C03：跨组全额退款；按缴费单业务类型校验服务身份范围（挂号费不可跨组退款）。 */
     @Transactional
     public RefundCreateVO refundFullInternal(String payOrderNo, String bizType, String bizOrderNo, String reasonCode,
                                              String reason) {
+        var order = orderByNo(payOrderNo);
+        ServiceIdentity.current().requirePayment(order.getBizType());
         return doRefund(payOrderNo, bizType, bizOrderNo, reasonCode, reason, null);
     }
 
-    /** PAY-C02：跨组查单（只读）。 */
+    /** PAY-C02：跨组查单（只读）；按缴费单业务类型校验服务身份范围。 */
     @Transactional(readOnly = true)
     public PaymentOrderInternalVO findInternal(String payOrderNo) {
-        return internalView(orderByNo(payOrderNo));
+        var order = orderByNo(payOrderNo);
+        ServiceIdentity.current().requirePayment(order.getBizType());
+        return internalView(order);
     }
 
     // ------------------------------------------------------ 患者 Web 流程
