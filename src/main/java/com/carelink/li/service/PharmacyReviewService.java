@@ -14,7 +14,6 @@ import com.carelink.li.dto.PharmacyReviewAiRequest;
 import com.carelink.li.dto.PharmacyStatusWriteback;
 import com.carelink.li.dto.ReviewDecisionRequest;
 import com.carelink.li.dto.ReviewDecisionResponse;
-import com.carelink.li.dto.ref.AllergyItemView;
 import com.carelink.li.dto.ref.AllergyView;
 import com.carelink.li.dto.ref.PrescriptionView;
 import com.carelink.li.entity.AiInvokeLog;
@@ -194,26 +193,31 @@ public class PharmacyReviewService {
             insufficient = true;
         }
 
-        // 4) 组装脱敏输入（不含姓名/证件/账号/密钥）
+        // 4) 组装脱敏输入（不含姓名/证件/账号/密钥）。字段按余组 PHARMACY_REVIEW 联调答复。
         List<PharmacyReviewAiInput.Item> inputItems = new ArrayList<PharmacyReviewAiInput.Item>();
         for (PharmacyRules.RxItem item : items) {
-            inputItems.add(new PharmacyReviewAiInput.Item(String.valueOf(item.prescriptionItemId()),
-                    String.valueOf(item.drugId()), item.drugName(), item.drugUsage(), item.drugNumber(),
-                    item.drugPrice(), item.amount()));
+            inputItems.add(new PharmacyReviewAiInput.Item(item.drugName(),
+                    PharmacyRules.trimToNull(item.drugUsage()), null, null));
         }
-        List<PharmacyReviewAiInput.Allergy> inputAllergies = new ArrayList<PharmacyReviewAiInput.Allergy>();
-        if (allergyFetched && allergyView != null && allergyView.getItems() != null) {
-            for (AllergyItemView allergy : allergyView.getItems()) {
-                if (allergy == null) {
+        List<String> diagnoses = diagnosis == null ? List.of() : List.of(diagnosis);
+        String allergyText = allergyFetched ? DiagnosisAdviceService.allergyText(allergyView, allergyStatus) : null;
+        List<String> interactionTexts = null;
+        if (!interactionUnchecked) {
+            interactionTexts = new ArrayList<String>();
+            for (InteractionItem interaction : interactions) {
+                if (interaction == null) {
                     continue;
                 }
-                inputAllergies.add(new PharmacyReviewAiInput.Allergy(allergy.getAllergyType(),
-                        allergy.getAllergenName(), allergy.getReaction(), allergy.getSeverity(), allergy.getStatus()));
+                String text = PharmacyRules.trimToNull(interaction.description());
+                if (text == null) {
+                    text = interaction.drugNameA() + "与" + interaction.drugNameB() + "存在相互作用";
+                } else {
+                    text = interaction.drugNameA() + "与" + interaction.drugNameB() + "：" + text;
+                }
+                interactionTexts.add(text);
             }
         }
-        PharmacyReviewAiInput aiInput = new PharmacyReviewAiInput(prescriptionNo, diagnosis, inputItems,
-                allergyFetched ? allergyStatus : null, inputAllergies, interactions, interactionUnchecked,
-                List.copyOf(warnings));
+        PharmacyReviewAiInput aiInput = new PharmacyReviewAiInput(inputItems, diagnoses, allergyText, interactionTexts);
 
         // 5) 调 AI 或按信息不足直接降级 UNCHECKED
         String suggestion;
