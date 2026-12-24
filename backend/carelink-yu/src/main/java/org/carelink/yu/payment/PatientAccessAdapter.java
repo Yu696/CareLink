@@ -5,39 +5,36 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.carelink.yu.patient.enums.AccessPurpose;
+import org.carelink.yu.patient.service.PatientService;
 import org.carelink.yu.system.Role;
 import org.carelink.yu.system.RoleMapper;
+import org.carelink.yu.system.UserMapper;
 import org.carelink.yu.system.UserRole;
 import org.carelink.yu.system.UserRoleMapper;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * BASE-02 交付前的临时实现：只读 patient / user_patient_relation / 角色表，校验有效授权且非医务人员账号。
- * 不写患者模块数据；患者模块提供 PatientService.verifyAccess 后改为调用它。
+ * 通过 BASE-02 PatientService.verifyAccess 校验付款权限：账号须启用、对 patientId 存在 ACTIVE 授权关系
+ * （本人或有效代办），且不能是接诊医务人员账号。付款用途按患者模块现有 relation 类用途 REGISTRATION 校验。
  */
 @Component
 @RequiredArgsConstructor
-class JdbcPatientAccessPort implements PatientAccessPort {
+class PatientAccessAdapter implements PatientAccessPort {
     private static final Set<String> STAFF_ROLES = Set.of(
             "DOCTOR", "EXAM_DOCTOR", "PHARMACIST", "NURSE", "HEAD_NURSE", "RESIDENT", "ATTENDING", "CHIEF");
 
-    private final JdbcTemplate jdbc;
+    private final PatientService patients;
+    private final UserMapper users;
     private final RoleMapper roles;
     private final UserRoleMapper userRoles;
 
     @Override
     public boolean canPay(long userId, long patientId) {
+        var user = users.selectById(userId);
+        if (user == null || !"ENABLED".equals(user.getStatus())) return false;
         if (isStaff(userId)) return false;
-        Integer count = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM user_patient_relation r
-                JOIN patient p ON p.id = r.patient_id
-                JOIN sys_user u ON u.id = r.user_id
-                WHERE r.user_id = ? AND r.patient_id = ? AND r.status = 'ACTIVE'
-                  AND p.status = 'ENABLED' AND p.deleted = 0
-                  AND u.status = 'ENABLED' AND u.deleted = 0
-                """, Integer.class, userId, patientId);
-        return count != null && count > 0;
+        return patients.verifyAccess(userId, patientId, AccessPurpose.REGISTRATION, null, null, null).allowed();
     }
 
     private boolean isStaff(long userId) {

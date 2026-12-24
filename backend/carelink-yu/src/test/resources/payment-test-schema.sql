@@ -1,20 +1,33 @@
 -- H2 test schema for payment tests. MySQL deployments use Flyway V2 and V10.
 CREATE TABLE IF NOT EXISTS patient (
     id BIGINT PRIMARY KEY,
+    create_time TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP,
     patient_no VARCHAR(32),
     patient_name VARCHAR(50),
     gender VARCHAR(16) DEFAULT 'UNKNOWN',
+    birth_date DATE,
+    id_card VARCHAR(512),
+    phone VARCHAR(20),
+    address VARCHAR(255),
+    emergency_contact VARCHAR(50),
+    emergency_phone VARCHAR(20),
     status VARCHAR(16) NOT NULL DEFAULT 'ENABLED',
-    deleted TINYINT NOT NULL DEFAULT 0
+    deleted TINYINT NOT NULL DEFAULT 0,
+    insurance_type VARCHAR(24)
 );
 
 CREATE TABLE IF NOT EXISTS user_patient_relation (
     id BIGINT PRIMARY KEY,
+    create_time TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP,
     user_id BIGINT NOT NULL,
     patient_id BIGINT NOT NULL,
     relation_type VARCHAR(16) NOT NULL DEFAULT 'SELF',
     is_default TINYINT NOT NULL DEFAULT 0,
     status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE',
+    verified_at TIMESTAMP(3),
+    verified_by BIGINT,
     UNIQUE (user_id, patient_id)
 );
 
