@@ -96,6 +96,8 @@ public class SecurityConfig {
                                 "/internal/v1/pay/orders", "/internal/v1/pay/orders/*/close",
                                 "/internal/v1/pay/refunds")
                         .hasAuthority("SERVICE_USER_READ")
+                        .requestMatchers("/internal/v1/patients/**", "/internal/v1/notifications/**",
+                                "/internal/v1/registration/**").hasAuthority("SERVICE_USER_READ")
                         .requestMatchers("/internal/**").denyAll()
                         .requestMatchers("/api/v1/users/**", "/api/v1/roles/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/**").authenticated()

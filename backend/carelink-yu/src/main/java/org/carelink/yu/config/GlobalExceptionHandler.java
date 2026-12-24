@@ -22,7 +22,10 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(BusinessException.class)
-    ResponseEntity<Result<Void>> business(BusinessException e) { return error(e.code()); }
+    ResponseEntity<Result<Void>> business(BusinessException e) {
+        return ResponseEntity.status(e.code().status())
+                .body(Result.error(e.code(), e.getMessage(), MDC.get("traceId")));
+    }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, MethodArgumentTypeMismatchException.class,
             HttpMessageNotReadableException.class, org.springframework.web.bind.MissingServletRequestParameterException.class})

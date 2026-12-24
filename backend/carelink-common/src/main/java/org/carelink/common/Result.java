@@ -6,7 +6,12 @@ public record Result<T>(int code, String message, T data, String traceId, Instan
     public static <T> Result<T> ok(T data, String traceId) {
         return new Result<>(200, "操作成功", data, traceId, Instant.now());
     }
+
     public static Result<Void> error(ErrorCode code, String traceId) {
-        return new Result<>(code.code(), code.message(), null, traceId, Instant.now());
+        return error(code, code.message(), traceId);
+    }
+
+    public static Result<Void> error(ErrorCode code, String message, String traceId) {
+        return new Result<>(code.code(), message == null ? code.message() : message, null, traceId, Instant.now());
     }
 }
