@@ -39,7 +39,7 @@ class NurseApiTest {
                 () -> "jdbc:h2:mem:carelink_mstaff_nurse;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
         props.add("spring.sql.init.schema-locations",
                 () -> "classpath:demo-schema.sql,classpath:medicalstaff-test-schema.sql");
-        props.add("carelink.service-token", () -> secret);
+        props.add("carelink.services.shen", () -> secret);
         props.add("carelink.demo-password", () -> password);
     }
 

@@ -87,12 +87,16 @@ public class AuthService {
         var login = SecurityUtils.currentUser();
         var user = users.selectById(login.userId());
         tokens.check(login.sessionId(), user);
+        return account(user, login.roles());
+    }
+
+    public static Account account(UserAccount user, List<String> roleCodes) {
         var phone = user.getPhone();
         String masked = phone == null ? null : (phone.length() < 8 ? "****"
                 : phone.substring(0,3) + "****" + phone.substring(phone.length()-4));
         return new Account(user.getId().toString(), user.getUsername(), user.getRealName(), masked,
                 user.getAvatar() == null ? null : "/api/v1/files/" + user.getAvatar() + "/download",
-                user.getStatus(), login.roles(),
+                user.getStatus(), roleCodes,
                 user.getLastLoginTime() == null ? null : user.getLastLoginTime().toInstant(ZoneOffset.UTC));
     }
 

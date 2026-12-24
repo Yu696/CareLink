@@ -19,6 +19,8 @@ const router = createRouter({
     { path: '/register', component: auth, meta: { guest: true, title: '注册患者账号' } },
     { path: '/', component: account, meta: { title: '个人信息' } },
     { path: '/password', component: account, meta: { title: '修改密码' } },
+    { path: '/users', component: account, meta: { admin: true, title: '账号管理' } },
+    { path: '/triage', component: account, meta: { patient: true, title: '智能导诊' } },
     { path: '/roles', component: account, meta: { admin: true, title: '角色目录' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
@@ -29,6 +31,7 @@ router.beforeEach(async to => {
   }
   if (to.meta.guest) return session.user ? '/' : true
   if (!session.user) return '/login'
+  if (to.meta.patient && !session.user.roles.includes('PATIENT')) return '/'
   if (to.meta.admin && !session.user.roles.includes('ADMIN')) return '/'
 })
 router.afterEach(to => { document.title = to.meta.title + ' · CareLink' })

@@ -1,8 +1,8 @@
--- Only the three identity tables. MySQL deployments use Flyway V1..V11.
+-- Identity tables for the H2 demo. MySQL deployments use Flyway V1..V11.
 CREATE TABLE sys_user (
     id BIGINT PRIMARY KEY, username VARCHAR(64) NOT NULL UNIQUE, password VARCHAR(255) NOT NULL,
     real_name VARCHAR(100), phone VARCHAR(20), avatar BIGINT, status VARCHAR(16) DEFAULT 'ENABLED',
-    last_login_time TIMESTAMP(3), deleted BOOLEAN DEFAULT FALSE,
+    last_login_time TIMESTAMP(3), deleted TINYINT DEFAULT 0,
     create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE sys_role (

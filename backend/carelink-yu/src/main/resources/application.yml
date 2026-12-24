@@ -2,6 +2,10 @@ server:
   address: "${CARELINK_BIND:127.0.0.1}"
   port: "${YU_PORT:8081}"
 spring:
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
   application:
     name: carelink-yu
   cloud:
@@ -49,7 +53,10 @@ springdoc:
 carelink:
   jwt-key: "${CARELINK_JWT_KEY}"
   jwt-ttl: 2h
-  service-token: "${CARELINK_SERVICE_TOKEN:}"
+  services:
+    shen: "${CARELINK_SHEN_TOKEN:}"
+    li: "${CARELINK_LI_TOKEN:}"
+  files-root: "${CARELINK_FILES_ROOT:${user.home}/.carelink/uploads}"
   payment:
     # 模拟支付入口仅在实训环境开启；关闭时 OP-06 返回 43012。
     mock-enabled: "${CARELINK_PAYMENT_MOCK_ENABLED:false}"

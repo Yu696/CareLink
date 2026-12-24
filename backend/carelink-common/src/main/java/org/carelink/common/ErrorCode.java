@@ -14,6 +14,9 @@ public enum ErrorCode {
     PASSWORD(422, "原密码不正确或新旧密码相同"),
     UNAVAILABLE(503, "服务暂时不可用"),
     INTERNAL(500, "服务处理失败"),
+    AI_UNAVAILABLE(503, 41008, "智能服务暂不可用，请联系人工导诊"),
+    TRIAGE_CHANGED(409, 41015, "输入已变化，请刷新后重试"),
+    TRIAGE_STOP(422, 41017, "常规导诊已停止，请联系人工导诊"),
 
     // 公共模块业务码 45xxx（docs/三组联合设计/05_余组公共模块.md），HTTP 状态与响应 code 分开。
     COMMON_INVALID(400, 45001, "参数有误"),

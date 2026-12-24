@@ -66,7 +66,7 @@ public abstract class AbstractDbIntegrationTest {
         registry.add("spring.cloud.nacos.config.import-check.enabled", () -> "false");
         registry.add("spring.data.redis.repositories.enabled", () -> "false");
         registry.add("carelink.jwt-key", () -> JWT_KEY);
-        registry.add("carelink.service-token", () -> UUID.randomUUID().toString().replace("-", ""));
+        registry.add("carelink.services.shen", () -> UUID.randomUUID().toString().replace("-", ""));
     }
 
     @BeforeEach

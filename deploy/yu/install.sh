@@ -16,9 +16,12 @@ for file in mysql_app redis_pass demo_accounts.tsv nacos_yu; do
     test -s "/opt/carelink/secrets/$file"
 done
 jwt=/opt/carelink/secrets/jwt_key
-service=/opt/carelink/secrets/service_token
 [[ -e $jwt ]] || openssl rand -base64 48 > "$jwt"
-[[ -e $service ]] || openssl rand -hex 32 > "$service"
+for service in shen_token li_token; do
+    token="/opt/carelink/secrets/$service"
+    [[ -e $token ]] || openssl rand -hex 32 > "$token"
+done
+install -d -o 10001 -g 10001 -m 700 /opt/carelink/uploads/yu
 user=carelink-deploy
 if ! id "$user" >/dev/null 2>&1; then
     useradd -m -s /bin/bash "$user"

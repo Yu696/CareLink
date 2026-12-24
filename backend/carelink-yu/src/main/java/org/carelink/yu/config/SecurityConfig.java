@@ -5,13 +5,11 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.*;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
+import org.carelink.yu.auth.ServiceCredentials;
 import java.util.List;
 import org.carelink.common.*;
 import org.carelink.yu.auth.AuthService;
 import org.slf4j.MDC;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -35,7 +33,7 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain security(HttpSecurity http, AuthService auth, ObjectMapper json,
-                                 @Value("${carelink.service-token}") String serviceKey) throws Exception {
+                                 ServiceCredentials credentials, org.carelink.yu.auth.InpatientGrant grants) throws Exception {
         var filter = new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
@@ -60,14 +58,11 @@ public class SecurityConfig {
                 var path = req.getServletPath();
                 if (path.isEmpty()) path = req.getRequestURI();
                 if (path.startsWith("/internal/")) {
-                    String supplied = req.getHeader("X-Service-Token");
-                    if (serviceKey.length() < 32 || supplied == null ||
-                            !MessageDigest.isEqual(serviceKey.getBytes(StandardCharsets.UTF_8),
-                                    supplied.getBytes(StandardCharsets.UTF_8))) {
-                        throw new BusinessException(ErrorCode.FORBIDDEN);
-                    }
-                    var service = UsernamePasswordAuthenticationToken.authenticated("trusted-service", null,
-                            List.of(new SimpleGrantedAuthority("SERVICE_USER_READ")));
+                    var caller = credentials.authenticate(req);
+                    var service = UsernamePasswordAuthenticationToken.authenticated(caller, null,
+                            List.of(new SimpleGrantedAuthority("SERVICE_" + caller.name())));
+                    if (caller == org.carelink.yu.auth.ServiceIdentity.SHEN)
+                        service.setDetails(grants.parse(req.getHeader("X-CareLink-Grant")));
                     SecurityContextHolder.getContext().setAuthentication(service);
                 } else if (req.getHeader("Authorization") != null
                         && !path.equals("/api/v1/auth/login") && !path.equals("/api/v1/auth/register")) {
@@ -86,18 +81,20 @@ public class SecurityConfig {
                 .authorizeHttpRequests(r -> r
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/register").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
+                        .requestMatchers("/internal/v1/files/**", "/internal/v1/nurses/**").hasAuthority("SERVICE_SHEN")
                         .requestMatchers(HttpMethod.GET, "/internal/v1/users/*",
                                 "/internal/v1/departments", "/internal/v1/departments/*",
                                 "/internal/v1/doctors/*", "/internal/v1/doctors/by-user/*",
                                 "/internal/v1/nurses", "/internal/v1/nurses/*", "/internal/v1/nurses/by-user/*",
                                 "/internal/v1/pay/orders/*")
-                        .hasAuthority("SERVICE_USER_READ")
+                        .hasAnyAuthority("SERVICE_SHEN", "SERVICE_LI")
                         .requestMatchers(HttpMethod.POST, "/internal/v1/doctors/search",
                                 "/internal/v1/pay/orders", "/internal/v1/pay/orders/*/close",
                                 "/internal/v1/pay/refunds")
-                        .hasAuthority("SERVICE_USER_READ")
+                        .hasAnyAuthority("SERVICE_SHEN", "SERVICE_LI")
                         .requestMatchers("/internal/v1/patients/**", "/internal/v1/notifications/**",
-                                "/internal/v1/registration/**").hasAuthority("SERVICE_USER_READ")
+                                "/internal/v1/registration/**", "/internal/v1/ai/**").hasAnyAuthority("SERVICE_SHEN", "SERVICE_LI")
                         .requestMatchers("/internal/**").denyAll()
                         .requestMatchers("/api/v1/users/**", "/api/v1/roles/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/**").authenticated()

@@ -7,6 +7,7 @@ export interface Account {
   phone: string | null
   status: string
   roles: string[]
+  avatar?: string | null
   lastLoginTime: string | null
 }
 export interface Role {
@@ -18,7 +19,7 @@ export interface Role {
 }
 type Result<T> = { code: number; message: string; data: T; traceId: string; timestamp: string }
 export const tokenKey = 'carelink.session'
-const http = axios.create({ baseURL: '/api/v1', timeout: 12000 })
+export const http = axios.create({ baseURL: '/api/v1', timeout: 12000 })
 http.interceptors.request.use(config => {
   const token = sessionStorage.getItem(tokenKey)
   if (token && !['/auth/login','/auth/register'].includes(config.url || '')) {
@@ -36,11 +37,11 @@ http.interceptors.response.use(response => response, error => {
 })
 
 // Business modules share the same /api/v1 base URL, session handling and error mapping.
-export async function request<T>(method: string, url: string, data?: unknown) {
+export async function request<T>(method: string, url: string, data?: unknown, key?: string) {
   if (!url.startsWith('/') || url.startsWith('//') || url.includes('\\')) {
     throw new Error('请使用组内 API 相对路径')
   }
-  const { data: result } = await http.request<Result<T>>({ method, url, data })
+  const { data: result } = await http.request<Result<T>>({ method, url, data, headers: key ? { 'Idempotency-Key': key } : undefined })
   if (result.code !== 200) throw new Error(result.message)
   return result.data
 }

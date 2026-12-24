@@ -78,7 +78,8 @@ class PaymentApiTest {
                 () -> "jdbc:h2:mem:carelink_payment;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
         props.add("spring.sql.init.schema-locations",
                 () -> "classpath:demo-schema.sql,classpath:payment-test-schema.sql");
-        props.add("carelink.service-token", () -> secret);
+        props.add("carelink.services.shen", () -> secret);
+        props.add("carelink.services.li", () -> secret + "-li");
         props.add("carelink.demo-password", () -> password);
         props.add("carelink.payment.mock-enabled", () -> "true");
     }
@@ -479,13 +480,21 @@ class PaymentApiTest {
                 {"bizType":"PRESCRIPTION","bizOrderNo":"RX-001","userId":"1002","patientId":"2002","title":"药费",
                  "amount":45.50,"items":[{"sourceId":"7001","itemType":"DRUG_FEE","itemName":"阿莫西林","unitPrice":45.50,"quantity":1,"amount":45.50}]}
                 """;
-        var rx = web.perform(post("/internal/v1/pay/orders").header("X-Service-Token", secret)
+        web.perform(post("/internal/v1/pay/orders").header("X-Service-Token", secret)
+                        .header("Idempotency-Key", "rx-1").contentType("application/json").content(rxBody))
+                .andExpect(status().isForbidden());
+        web.perform(get("/internal/v1/pay/orders/" + no).header("X-Service-Token", secret + "-li"))
+                .andExpect(status().isForbidden());
+        web.perform(post("/internal/v1/pay/refunds").header("X-Service-Token", secret + "-li")
+                        .header("Idempotency-Key", "c03-1").contentType("application/json").content(refundBody))
+                .andExpect(status().isForbidden());
+        var rx = web.perform(post("/internal/v1/pay/orders").header("X-Service-Token", secret + "-li")
                         .header("Idempotency-Key", "rx-1").contentType("application/json").content(rxBody))
                 .andExpect(status().isOk()).andReturn();
         String rxNo = json.readTree(rx.getResponse().getContentAsString()).at("/data/payOrderNo").asText();
         web.perform(post("/api/v1/pay/orders/" + rxNo + "/pay").header("Authorization", patient))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PAID"));
-        web.perform(post("/internal/v1/pay/refunds").header("X-Service-Token", secret)
+        web.perform(post("/internal/v1/pay/refunds").header("X-Service-Token", secret + "-li")
                         .header("Idempotency-Key", "c03-rx").contentType("application/json")
                         .content("{\"payOrderNo\":\"" + rxNo + "\",\"bizType\":\"PRESCRIPTION\",\"bizOrderNo\":\"RX-001\",\"reasonCode\":\"OUT_OF_STOCK\"}"))
                 .andExpect(status().isOk())

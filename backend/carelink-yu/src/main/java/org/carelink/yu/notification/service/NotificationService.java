@@ -111,6 +111,7 @@ public class NotificationService {
     public NotificationSendResult sendIdempotent(String idempotencyKey, SendNotificationRequest request) {
         validateKey(idempotencyKey);
         String fingerprint = fingerprint(request);
+        idempotencyKey = org.carelink.yu.auth.ServiceIdentity.current().name() + ":" + idempotencyKey;
         StringRedisTemplate redis = redisProvider.getIfAvailable();
         if (redis != null) {
             try {

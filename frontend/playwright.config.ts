@@ -13,9 +13,10 @@ export default defineConfig({
     channel: process.env.PLAYWRIGHT_CHANNEL || 'msedge',
   },
   webServer: [
+    { command:'node tests/deepseek-fixture.mjs', url:'http://127.0.0.1:18169' },
     {
-      command: java + 'yu/target/carelink-yu-0.1.0-SNAPSHOT.jar --spring.profiles.active=demo',
-      env: { CARELINK_DEMO_PASSWORD: pass },
+      command: java + 'yu/target/carelink-yu-0.1.0-SNAPSHOT.jar --spring.profiles.active=demo --carelink.ai.base-url=http://127.0.0.1:18169',
+      env: { CARELINK_DEMO_PASSWORD: pass, CARELINK_AI_BASE_URL:'http://127.0.0.1:18169', DEEPSEEK_API_KEY:'fixture-only' },
       url: 'http://127.0.0.1:8081/v3/api-docs',
       timeout: 150000,
     },

@@ -41,6 +41,7 @@ public class PatientService {
 
     private final PatientMapper patients;
     private final UserPatientRelationMapper relations;
+    private final org.carelink.yu.auth.InpatientGrant inpatient;
     private final UserMapper users;
     private final RegistrationOrderMapper orders;
 
@@ -71,7 +72,8 @@ public class PatientService {
             }
             return new AccessCheck(true, patientId, null);
         }
-        // INPATIENT_* 用途需两组网关签发受信声明，未对接前不开放。
+        if (inpatient.allows(actor,patientId,purpose.name(),registrationId,encounterId,applicationId))
+            return new AccessCheck(true,patientId,null);
         return AccessCheck.denied(patientId);
     }
 

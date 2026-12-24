@@ -30,7 +30,7 @@ class AuthFlowTest {
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry props) {
-        props.add("carelink.service-token", () -> secret);
+        props.add("carelink.services.shen", () -> secret);
         props.add("carelink.demo-password", () -> password);
     }
 

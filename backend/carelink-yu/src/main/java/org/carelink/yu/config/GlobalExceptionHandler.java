@@ -27,7 +27,12 @@ public class GlobalExceptionHandler {
                 .body(Result.error(e.code(), e.getMessage(), MDC.get("traceId")));
     }
 
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    ResponseEntity<Result<Void>> tooLarge() { return error(ErrorCode.COMMON_TOO_LARGE); }
+
     @ExceptionHandler({MethodArgumentNotValidException.class, MethodArgumentTypeMismatchException.class,
+            org.springframework.web.multipart.support.MissingServletRequestPartException.class,
+            org.springframework.web.bind.MissingRequestHeaderException.class,
             HttpMessageNotReadableException.class, org.springframework.web.bind.MissingServletRequestParameterException.class})
     ResponseEntity<Result<Void>> invalid() { return error(ErrorCode.INVALID); }
 

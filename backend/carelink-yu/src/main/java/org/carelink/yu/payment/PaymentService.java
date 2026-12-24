@@ -172,16 +172,11 @@ public class PaymentService {
     public PaymentView payWeb(String payOrderNo, LoginUser actor) {
         var order = orderByNo(payOrderNo);
         boolean pendingRegistration = REGISTRATION.equals(order.getBizType()) && PENDING.equals(order.getStatus());
-        RegistrationPaymentPort port = null;
-        if (pendingRegistration) {
-            port = registrationPort.getIfAvailable();
-            if (port == null) throw new BusinessException(ErrorCode.UNAVAILABLE);
-            port.assertRegistrationPayable(order.getBizOrderNo());
-        }
+        var port = pendingRegistration ? registrationPort.getIfAvailable() : null;
+        if (pendingRegistration && port == null) throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+        if (port != null) port.assertRegistrationPayable(order.getBizOrderNo());
         var view = doPayMock(order, actor);
-        if (pendingRegistration) {
-            port.confirmPayment(order.getBizOrderNo(), order.getPayOrderNo(), view.paidAmount(), view.paidAt());
-        }
+        if (port != null) port.confirmPayment(order.getBizOrderNo(), order.getPayOrderNo(), view.paidAmount(), view.paidAt());
         return view;
     }
 

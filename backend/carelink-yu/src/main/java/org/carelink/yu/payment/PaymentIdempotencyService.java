@@ -24,7 +24,6 @@ import org.springframework.stereotype.Service;
 public class PaymentIdempotencyService {
     private static final Logger log = LoggerFactory.getLogger(PaymentIdempotencyService.class);
     private static final Duration TTL = Duration.ofHours(24);
-    private static final String CALLER = "service";
 
     private final PaymentIdempotencyStore store;
     private final ObjectMapper json;
@@ -34,7 +33,7 @@ public class PaymentIdempotencyService {
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 64)
             throw new BusinessException(ErrorCode.INVALID);
         String fingerprint = fingerprint(request);
-        String storageKey = CALLER + ":" + action + ":" + idempotencyKey;
+        String storageKey = org.carelink.yu.auth.ServiceIdentity.current() + ":" + action + ":" + idempotencyKey;
         String stored = store.get(storageKey);
         if (stored != null) {
             try {

@@ -53,7 +53,7 @@ class RegistrationFlowTest {
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry props) {
-        props.add("carelink.service-token", () -> SECRET);
+        props.add("carelink.services.shen", () -> SECRET);
         props.add("carelink.demo-password", () -> PASSWORD);
         props.add("spring.datasource.url",
                 () -> "jdbc:h2:mem:carelink_reg;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");

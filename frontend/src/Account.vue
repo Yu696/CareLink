@@ -4,6 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock, SwitchButton, Collection } from '@element-plus/icons-vue'
 import { api, checkPassword, type Role } from './api'
+import { Avatar, ChatLineRound } from '@element-plus/icons-vue'
+import UserAdmin from './UserAdmin.vue'
+import TriageDesk from './TriageDesk.vue'
+import './clinical.css'
 import Brand from './Brand.vue'
 import { useSession } from './session'
 
@@ -63,6 +67,8 @@ async function submit(action: 'logout' | 'password') {
         <RouterLink to="/"><User/>个人信息</RouterLink>
         <RouterLink to="/password"><Lock/>修改密码</RouterLink>
         <RouterLink v-if="user.roles.includes('ADMIN')" to="/roles"><Collection/>角色目录</RouterLink>
+        <RouterLink v-if="user.roles.includes('ADMIN')" to="/users"><Avatar/>账号管理</RouterLink>
+        <RouterLink v-if="user.roles.includes('PATIENT')" to="/triage"><ChatLineRound/>智能导诊</RouterLink>
       </nav>
       <article>
         <h2>{{ route.meta.title }}</h2>
@@ -91,6 +97,8 @@ async function submit(action: 'logout' | 'password') {
           <input id="confirm" v-model="confirm" class="field" type="password" autocomplete="new-password" required>
           <button class="primary" :disabled="pending">保存并重新登录</button>
         </form>
+        <UserAdmin v-else-if="route.path === '/users'" />
+        <TriageDesk v-else-if="route.path === '/triage'" />
         <table v-else>
           <thead><tr><th>角色名称</th><th>角色代码</th><th>状态</th></tr></thead>
           <tbody><tr v-for="item in roles" :key="item.roleId">

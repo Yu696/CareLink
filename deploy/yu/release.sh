@@ -40,15 +40,24 @@ case ${1:-} in
     *) exit 2 ;;
 esac
 exec </dev/null
-for name in mysql_app redis_pass nacos_yu jwt_key service_token; do
+for name in mysql_app redis_pass nacos_yu jwt_key shen_token li_token; do
     test -s "/opt/carelink/secrets/$name"
 done
-export MYSQL_PASSWORD REDIS_PASSWORD NACOS_YU JWT_KEY SERVICE_TOKEN DISCOVERY_PREFIX
+export MYSQL_PASSWORD REDIS_PASSWORD NACOS_YU JWT_KEY SHEN_TOKEN LI_TOKEN DEEPSEEK_API_KEY DISCOVERY_PREFIX
 MYSQL_PASSWORD=$(cat ../../secrets/mysql_app)
 REDIS_PASSWORD=$(cat ../../secrets/redis_pass)
 NACOS_YU=$(cat ../../secrets/nacos_yu)
 JWT_KEY=$(cat ../../secrets/jwt_key)
-SERVICE_TOKEN=$(cat ../../secrets/service_token)
+SHEN_TOKEN=$(cat ../../secrets/shen_token)
+LI_TOKEN=$(cat ../../secrets/li_token)
+DEEPSEEK_API_KEY=
+export SHEN_GRANT_KEY=
+if [[ -s ../../secrets/shen_grant_key ]]; then
+    SHEN_GRANT_KEY=$(cat ../../secrets/shen_grant_key)
+fi
+if [[ -s ../../secrets/deepseek_api_key ]]; then
+    DEEPSEEK_API_KEY=$(cat ../../secrets/deepseek_api_key)
+fi
 subnet=$(docker network inspect carelink_discovery -f '{{(index .IPAM.Config 0).Subnet}}')
 DISCOVERY_PREFIX=$(python3 -c 'import ipaddress,sys; n=ipaddress.ip_network(sys.argv[1]); print(".".join(str(n.network_address).split(".")[:n.prefixlen//8])+".")' "$subnet")
 

@@ -18,6 +18,7 @@ services:
     image: ${YU_IMAGE:?}
     mem_limit: 640m
     networks: [discovery, data]
+    volumes: ["/opt/carelink/uploads/yu:/app/uploads"]
     environment:
       <<: *discovery
       JAVA_TOOL_OPTIONS: "-Xms96m -Xmx340m -Duser.home=/tmp"
@@ -27,7 +28,12 @@ services:
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD:?}
       CARELINK_JWT_KEY: ${JWT_KEY:?}
-      CARELINK_SERVICE_TOKEN: ${SERVICE_TOKEN:?}
+      CARELINK_SHEN_TOKEN: ${SHEN_TOKEN:?}
+      CARELINK_SHEN_GRANT_KEY: ${SHEN_GRANT_KEY:-}
+      CARELINK_LI_TOKEN: ${LI_TOKEN:?}
+      CARELINK_FILES_ROOT: /app/uploads
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: deepseek-flash
       CARELINK_PAYMENT_MOCK_ENABLED: "true"
   gateway:
     <<: *common
