@@ -1,13 +1,17 @@
 package org.carelink.yu.schedule;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.carelink.yu.ai.AiService;
+import org.carelink.yu.schedule.port.AiScheduleAiPort;
 import org.carelink.yu.schedule.port.ScheduleAiPort;
-import org.carelink.yu.schedule.port.StubScheduleAiPort;
 import org.carelink.yu.schedule.service.ScheduleGenerationService;
 import org.carelink.yu.schedule.service.ScheduleImportService;
 import org.carelink.yu.schedule.service.ScheduleRuleService;
 import org.carelink.yu.schedule.support.SpreadsheetCodec;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -75,24 +79,35 @@ class ScheduleCoreUnitTest {
     }
 
     @Test
-    void stubAiPortProducesValidSchemaV1Output() {
-        StubScheduleAiPort stub = new StubScheduleAiPort(new ObjectMapper());
+    void aiScheduleAiPortDelegatesToPublicAiAndMapsResponse() {
+        AiService aiService = Mockito.mock(AiService.class);
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode output = mapper.createObjectNode().put("schemaVersion", "1");
+        Mockito.when(aiService.structured(Mockito.any())).thenReturn(
+                new AiService.Output("sch-test-1", "demo-v1", "schedule-v1", output));
+
+        AiScheduleAiPort port = new AiScheduleAiPort(aiService, mapper);
         Map<String, Object> input = Map.of(
-                "contentText", "D1 于周一上午在 R1 出诊，每人本周最多 4 班。",
+                "contentText", "D1 于周一上午在 R1 出诊",
                 "weekCode", "2027-W02",
-                "weekStartDate", "2027-01-11",
-                "weekEndDate", "2027-01-17",
-                "departmentId", "K1",
                 "doctors", List.of(Map.of("doctorId", "D1")),
-                "shiftPeriods", List.of(Map.of("shiftPeriodId", "B1", "name", "上午", "startTime", "08:00", "endTime", "12:00", "crossDay", false)),
+                "shiftPeriods", List.of(Map.of("shiftPeriodId", "B1", "name", "上午")),
                 "rooms", List.of(Map.of("roomId", "R1"))
         );
-        ScheduleAiPort.AiStructuredResponse resp = stub.structured(
+        ScheduleAiPort.AiStructuredResponse resp = port.structured(
                 new ScheduleAiPort.AiStructuredRequest("sch-test-1", "SCHEDULE_RULE_PARSE", "1", input));
 
+        assertThat(resp.requestId()).isEqualTo("sch-test-1");
+        assertThat(resp.modelVersion()).isEqualTo("demo-v1");
+        assertThat(resp.promptVersion()).isEqualTo("schedule-v1");
         assertThat(resp.output().path("schemaVersion").asText()).isEqualTo("1");
-        assertThat(resp.output().path("fixedAssignments")).hasSize(1);
-        assertThat(resp.output().path("fixedAssignments").get(0).path("date").asText()).isEqualTo("2027-01-11");
-        assertThat(resp.output().path("generationDefaults").path("maxShiftsPerWeek").asInt()).isEqualTo(4);
+
+        ArgumentCaptor<AiService.Structured> captor = ArgumentCaptor.forClass(AiService.Structured.class);
+        Mockito.verify(aiService).structured(captor.capture());
+        AiService.Structured sent = captor.getValue();
+        assertThat(sent.sceneCode()).isEqualTo("SCHEDULE_RULE_PARSE");
+        assertThat(sent.schemaVersion()).isEqualTo("1");
+        assertThat(sent.input().path("contentText").asText()).isEqualTo("D1 于周一上午在 R1 出诊");
+        assertThat(sent.input().path("doctors").isArray()).isTrue();
     }
 }
