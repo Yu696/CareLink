@@ -2,6 +2,7 @@ package org.carelink.yu.notification.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,6 +31,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @RequiredArgsConstructor
@@ -110,19 +113,18 @@ public class NotificationService {
         String fingerprint = fingerprint(request);
         StringRedisTemplate redis = redisProvider.getIfAvailable();
         if (redis != null) {
-            String cacheKey = REPLAY_KEY_PREFIX + idempotencyKey;
-            ReplayEntry existing = readReplay(redis, cacheKey);
-            if (existing != null) {
-                if (!existing.fingerprint().equals(fingerprint)) {
-                    throw new BusinessException(ErrorCode.COMMON_CONFLICT, "相同幂等键对应不同请求内容");
-                }
-                return existing.result();
+            try {
+                return sendIdempotentWithRedis(redis, idempotencyKey, fingerprint, request);
+            } catch (DataAccessException e) {
+                log.warn("Redis unavailable for COM-10 idempotency, fallback to local: {}",
+                        e.getClass().getSimpleName());
             }
-            NotificationSendResult result = send(request.userIds(), request.templateCode(),
-                    request.params(), request.bizType(), request.bizId());
-            writeReplay(redis, cacheKey, new ReplayEntry(fingerprint, result, 0));
-            return result;
         }
+        return sendIdempotentLocal(idempotencyKey, fingerprint, request);
+    }
+
+    private NotificationSendResult sendIdempotentLocal(String idempotencyKey, String fingerprint,
+                                                       SendNotificationRequest request) {
         long now = System.currentTimeMillis();
         replay.values().removeIf(entry -> entry.expiresAt() < now);
         String cacheKey = "COM-10:" + idempotencyKey;
@@ -141,6 +143,76 @@ public class NotificationService {
         }
     }
 
+    private NotificationSendResult sendIdempotentWithRedis(StringRedisTemplate redis, String key,
+                                                           String fingerprint, SendNotificationRequest request) {
+        String cacheKey = REPLAY_KEY_PREFIX + key;
+        String claim;
+        try {
+            claim = json.writeValueAsString(new ReplayEntry(fingerprint, null, 0));
+        } catch (JsonProcessingException e) {
+            throw new BusinessException(ErrorCode.INTERNAL);
+        }
+        // 原子占位：SET NX EX；抢到的请求才能发送，其余请求等待或回放结果。
+        Boolean acquired = redis.opsForValue().setIfAbsent(cacheKey, claim, REPLAY_TTL);
+        if (!Boolean.TRUE.equals(acquired)) {
+            return awaitReplay(redis, cacheKey, fingerprint);
+        }
+        try {
+            NotificationSendResult result = send(request.userIds(), request.templateCode(),
+                    request.params(), request.bizType(), request.bizId());
+            ReplayEntry finalEntry = new ReplayEntry(fingerprint, result, 0);
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        writeReplay(redis, cacheKey, finalEntry);
+                    }
+
+                    @Override
+                    public void afterCompletion(int status) {
+                        if (status != STATUS_COMMITTED) safeDelete(redis, cacheKey);
+                    }
+                });
+            } else {
+                writeReplay(redis, cacheKey, finalEntry);
+            }
+            return result;
+        } catch (RuntimeException e) {
+            safeDelete(redis, cacheKey);
+            throw e;
+        }
+    }
+
+    private NotificationSendResult awaitReplay(StringRedisTemplate redis, String cacheKey, String fingerprint) {
+        long deadline = System.currentTimeMillis() + 3000;
+        while (true) {
+            ReplayEntry existing = readReplay(redis, cacheKey);
+            if (existing != null) {
+                if (!existing.fingerprint().equals(fingerprint)) {
+                    throw new BusinessException(ErrorCode.COMMON_CONFLICT, "相同幂等键对应不同请求内容");
+                }
+                if (existing.result() != null) return existing.result();
+            }
+            long remaining = deadline - System.currentTimeMillis();
+            if (remaining <= 0) break;
+            try {
+                Thread.sleep(Math.min(50, remaining));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        throw new BusinessException(ErrorCode.COMMON_CONFLICT, "相同幂等键的请求正在处理中，请稍后使用同一幂等键重试");
+    }
+
+    private void safeDelete(StringRedisTemplate redis, String cacheKey) {
+        try {
+            redis.delete(cacheKey);
+        } catch (Exception e) {
+            log.warn("Failed to release COM-10 claim: {}", e.getClass().getSimpleName());
+        }
+    }
+
     private ReplayEntry readReplay(StringRedisTemplate redis, String cacheKey) {
         try {
             String raw = redis.opsForValue().get(cacheKey);
@@ -156,6 +228,7 @@ public class NotificationService {
             redis.opsForValue().set(cacheKey, json.writeValueAsString(entry), REPLAY_TTL);
         } catch (Exception e) {
             log.warn("Failed to store COM-10 replay entry: {}", e.getClass().getSimpleName());
+            safeDelete(redis, cacheKey);
         }
     }
 

@@ -245,7 +245,7 @@ public class RegistrationOrderService {
         }
         boolean admin = login.hasRole("ADMIN");
         Long myDoctorId = scheduleGateway.doctorIdOfUser(login.userId());
-        boolean doctorView = !admin && myDoctorId != null;
+        boolean doctorView = !admin && login.hasRole("DOCTOR") && myDoctorId != null;
 
         var query = Wrappers.<RegistrationOrder>lambdaQuery();
         if (doctorView) {
@@ -443,8 +443,9 @@ public class RegistrationOrderService {
 
     private void requireDoctorOrAdmin(LoginUser login, RegistrationOrder order) {
         if (login.hasRole("ADMIN")) return;
-        Long doctorId = scheduleGateway.doctorIdOfUser(login.userId());
-        if (doctorId == null || !doctorId.equals(order.getDoctorId())) {
+        if (!login.hasRole("DOCTOR")) throw new BusinessException(ErrorCode.FORBIDDEN);
+        Long doctorId = scheduleGateway.requireQualifiedDoctor(login.userId(), order.getDepartmentId());
+        if (!doctorId.equals(order.getDoctorId())) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
     }
@@ -453,6 +454,7 @@ public class RegistrationOrderService {
         if (login.hasRole("ADMIN")) return true;
         if (Objects.equals(order.getUserId(), login.userId())) return true;
         if (patients.hasActiveRelation(login.userId(), order.getPatientId())) return true;
+        if (!login.hasRole("DOCTOR")) return false;
         Long doctorId = scheduleGateway.doctorIdOfUser(login.userId());
         return doctorId != null && doctorId.equals(order.getDoctorId());
     }

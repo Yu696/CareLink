@@ -1,6 +1,8 @@
 package org.carelink.yu.registration.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import java.time.LocalDateTime;
+import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -21,4 +23,12 @@ public interface RegistrationWaitlistMapper extends BaseMapper<RegistrationWaitl
         LIMIT 1
         """)
     RegistrationWaitlist findQueueHead(@Param("scheduleId") long scheduleId, @Param("slotId") long slotId);
+
+    @Select("""
+        SELECT id FROM registration_waitlist
+        WHERE status = 'NOTIFIED' AND expires_at IS NOT NULL AND expires_at <= #{now}
+        ORDER BY expires_at ASC, id ASC
+        LIMIT #{limit}
+        """)
+    List<Long> findOverdueNotifiedIds(@Param("now") LocalDateTime now, @Param("limit") int limit);
 }

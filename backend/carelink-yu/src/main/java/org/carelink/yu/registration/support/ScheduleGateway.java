@@ -3,6 +3,7 @@ package org.carelink.yu.registration.support;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.carelink.common.BusinessException;
+import org.carelink.common.ErrorCode;
 import org.carelink.yu.medicalstaff.DoctorService;
 import org.carelink.yu.registration.mapper.ScheduleReadMapper;
 import org.carelink.yu.registration.mapper.SlotContextRow;
@@ -52,13 +53,31 @@ public class ScheduleGateway {
         }
     }
 
-    /** BASE-07：复用刘的 DoctorService 账号到医生档案映射。 */
+    /** BASE-07：账号到有效医生档案映射，档案非 ACTIVE 返回 null。 */
     public Long doctorIdOfUser(long userId) {
         try {
-            return doctors.getByUserId(userId).doctorId();
+            var mapping = doctors.getByUserId(userId);
+            return "ACTIVE".equals(mapping.status()) ? mapping.doctorId() : null;
         } catch (BusinessException e) {
             return null;
         }
+    }
+
+    /**
+     * 医生接诊权限统一校验：档案在职、账号启用且具有效 DOCTOR 角色、科室及执业关系启用、
+     * 该科室 outpatient_enabled=1。不通过统一拒绝。
+     */
+    public Long requireQualifiedDoctor(long userId, long departmentId) {
+        var mapping = doctors.getByUserId(userId);
+        if (!"ACTIVE".equals(mapping.status())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "医生档案不在职");
+        }
+        try {
+            doctors.getInDepartment(mapping.doctorId(), departmentId);
+        } catch (BusinessException e) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "医生不具备该科室门诊接诊资格");
+        }
+        return mapping.doctorId();
     }
 
     public List<Long> scheduleIdsOfDoctor(long doctorId) {

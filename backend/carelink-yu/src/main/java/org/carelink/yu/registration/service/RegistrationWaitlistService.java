@@ -158,7 +158,7 @@ public class RegistrationWaitlistService {
         }
         boolean admin = login.hasRole("ADMIN");
         Long myDoctorId = scheduleGateway.doctorIdOfUser(login.userId());
-        boolean doctorView = !admin && myDoctorId != null;
+        boolean doctorView = !admin && login.hasRole("DOCTOR") && myDoctorId != null;
 
         var query = Wrappers.<RegistrationWaitlist>lambdaQuery();
         if (doctorView) {
@@ -265,8 +265,9 @@ public class RegistrationWaitlistService {
         ScheduleOfferRow schedule = schedules.findScheduleById(row.getScheduleId());
         if (schedule == null) throw new BusinessException(ErrorCode.SCHEDULE_NOT_FOUND);
         if (!login.hasRole("ADMIN")) {
-            Long doctorId = scheduleGateway.doctorIdOfUser(login.userId());
-            if (doctorId == null || !doctorId.equals(schedule.getDoctorId())) {
+            if (!login.hasRole("DOCTOR")) throw new BusinessException(ErrorCode.FORBIDDEN);
+            Long doctorId = scheduleGateway.requireQualifiedDoctor(login.userId(), schedule.getDepartmentId());
+            if (!doctorId.equals(schedule.getDoctorId())) {
                 throw new BusinessException(ErrorCode.FORBIDDEN);
             }
         }
@@ -366,15 +367,35 @@ public class RegistrationWaitlistService {
         return head.getId();
     }
 
-    private void expireLocked(RegistrationWaitlist row) {
+    /** 定时任务逐条处理过期候补；每条独立事务，过期则释放预留并顺延下一位。 */
+    @Transactional
+    public boolean expireOverdueById(Long id) {
+        if (id == null) return false;
+        RegistrationWaitlist row = waitlists.lockById(id);
+        if (row == null) return false;
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        if (!WaitlistStatus.NOTIFIED.name().equals(row.getStatus())
+                || row.getExpiresAt() == null || row.getExpiresAt().isAfter(now)) {
+            return false;
+        }
+        return expireRow(row, now);
+    }
+
+    private void expireLocked(RegistrationWaitlist row) {
+        if (!expireRow(row, LocalDateTime.now(ZoneOffset.UTC))) {
+            throw new BusinessException(ErrorCode.WAITLIST_STATE_CONFLICT);
+        }
+    }
+
+    private boolean expireRow(RegistrationWaitlist row, LocalDateTime now) {
         int updated = waitlists.update(null, Wrappers.<RegistrationWaitlist>lambdaUpdate()
                 .eq(RegistrationWaitlist::getId, row.getId())
                 .eq(RegistrationWaitlist::getVersion, row.getVersion())
                 .eq(RegistrationWaitlist::getStatus, WaitlistStatus.NOTIFIED.name())
+                .le(RegistrationWaitlist::getExpiresAt, now)
                 .set(RegistrationWaitlist::getStatus, WaitlistStatus.EXPIRED.name())
                 .set(RegistrationWaitlist::getVersion, row.getVersion() + 1));
-        if (updated != 1) throw new BusinessException(ErrorCode.WAITLIST_STATE_CONFLICT);
+        if (updated != 1) return false;
         row.setStatus(WaitlistStatus.EXPIRED.name());
         row.setVersion(row.getVersion() + 1);
         if (row.getAssignedSlotId() != null) {
@@ -382,6 +403,7 @@ public class RegistrationWaitlistService {
                     OccupancyOperation.RELEASE_HOLD, row.getId());
             offerNext(row.getAssignedSlotId());
         }
+        return true;
     }
 
     public static WaitView toView(RegistrationWaitlist w) {

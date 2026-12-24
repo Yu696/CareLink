@@ -15,6 +15,7 @@ import org.carelink.yu.registration.dto.OrderView;
 import org.carelink.yu.registration.dto.SuspensionResult;
 import org.carelink.yu.registration.service.RegistrationOrderService;
 import org.carelink.yu.registration.service.RegistrationSuspensionService;
+import org.carelink.yu.registration.service.RegistrationWaitlistService;
 import org.carelink.yu.auth.LoginUser;
 import org.carelink.yu.payment.PaymentService;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +48,7 @@ class RegistrationFlowTest {
     @Autowired JdbcTemplate db;
     @Autowired RegistrationOrderService orderService;
     @Autowired RegistrationSuspensionService suspensionService;
+    @Autowired RegistrationWaitlistService waitlistService;
     @Autowired PaymentService payments;
 
     @DynamicPropertySource
@@ -372,6 +374,71 @@ class RegistrationFlowTest {
         SuspensionResult repeated = suspensionService.cancelForSuspension(4101L, "医生临时停诊", 1001L);
         assertThat(repeated.suspensionId()).isEqualTo(result.suspensionId());
         assertThat(repeated.affectedOrderCount()).isEqualTo(3);
+    }
+
+    @Test
+    void waitlistExpiryReleasesHoldAndOffersNext() throws Exception {
+        String patient = login("demo_patient");
+        MvcResult order = web.perform(post("/api/v1/registration/orders").header("Authorization", patient)
+                        .header("Idempotency-Key", "exp-1").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"2001\",\"scheduleId\":4101,\"slotId\":5001}"))
+                .andExpect(status().isCreated()).andReturn();
+        String orderId = body(order).at("/data/registrationId").asText();
+        MvcResult wait = web.perform(post("/api/v1/registration/waitlist").header("Authorization", patient)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"2001\",\"scheduleId\":4101,\"targetSlotId\":5001,\"type\":\"WAIT_FOR_RELEASE\"}"))
+                .andExpect(status().isCreated()).andReturn();
+        String waitId = body(wait).at("/data/waitlistId").asText();
+        web.perform(post("/api/v1/registration/orders/" + orderId + "/cancel").header("Authorization", patient))
+                .andExpect(status().isOk());
+        assertThat(slotInt("held_count", 5001)).isEqualTo(1);
+
+        // 第二位候补排队，验证过期释放后自动顺延给下一位。
+        db.update("""
+                INSERT INTO registration_waitlist (id, wait_no, user_id, patient_id, patient_name,
+                    schedule_id, target_slot_id, type, status, version)
+                VALUES (9001, 'WL-9001', 1002, 2002, '李四', 4101, 5001, 'WAIT_FOR_RELEASE', 'QUEUING', 0)
+                """);
+        db.update("UPDATE registration_waitlist SET expires_at = ? WHERE id = ?",
+                LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1), Long.parseLong(waitId));
+
+        assertThat(waitlistService.expireOverdueById(Long.parseLong(waitId))).isTrue();
+        assertThat(db.queryForObject("SELECT status FROM registration_waitlist WHERE id = ?",
+                String.class, Long.parseLong(waitId))).isEqualTo("EXPIRED");
+        var next = db.queryForMap("SELECT status, assigned_slot_id FROM registration_waitlist WHERE id = 9001");
+        assertThat(next.get("status")).isEqualTo("NOTIFIED");
+        assertThat(String.valueOf(next.get("assigned_slot_id"))).isEqualTo("5001");
+        assertThat(slotInt("held_count", 5001)).isEqualTo(1);
+        assertThat(slotInt("booked_count", 5001)).isZero();
+        // 重复扫描不会重复释放。
+        assertThat(waitlistService.expireOverdueById(Long.parseLong(waitId))).isFalse();
+        assertThat(slotInt("held_count", 5001)).isEqualTo(1);
+    }
+
+    @Test
+    void doctorQualificationRevokedCannotOperate() throws Exception {
+        String patient = login("demo_patient");
+        String doctor = login("demo_doctor");
+        MvcResult created = web.perform(post("/api/v1/registration/orders").header("Authorization", patient)
+                        .header("Idempotency-Key", "qual-1").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"2001\",\"scheduleId\":4101,\"slotId\":5002}"))
+                .andExpect(status().isCreated()).andReturn();
+        pay(body(created));
+        db.update("UPDATE registration_order SET visit_date = ? WHERE id = ?",
+                java.sql.Date.valueOf(LocalDate.now(HOSPITAL_ZONE)),
+                Long.parseLong(body(created).at("/data/registrationId").asText()));
+
+        // 关闭该医生在本科室的门诊资格后，不能再签到/完成就诊。
+        db.update("UPDATE doctor_department SET outpatient_enabled = 0 WHERE doctor_id = 3001 AND department_id = 201");
+        web.perform(post("/api/v1/registration/orders/" + body(created).at("/data/registrationId").asText() + "/check-in")
+                        .header("Authorization", doctor))
+                .andExpect(status().isForbidden());
+        // 档案停用同样拒绝。
+        db.update("UPDATE doctor_department SET outpatient_enabled = 1 WHERE doctor_id = 3001 AND department_id = 201");
+        db.update("UPDATE doctor SET status = 'INACTIVE' WHERE id = 3001");
+        web.perform(post("/api/v1/registration/orders/" + body(created).at("/data/registrationId").asText() + "/visit-complete")
+                        .header("Authorization", doctor))
+                .andExpect(status().isForbidden());
     }
 
     @Test
