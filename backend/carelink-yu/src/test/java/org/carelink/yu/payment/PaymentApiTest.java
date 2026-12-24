@@ -14,6 +14,8 @@ import org.carelink.yu.payment.PaymentService.PaymentItemCreate;
 import org.carelink.yu.payment.PaymentService.PaymentOrderCreateVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -488,5 +490,29 @@ class PaymentApiTest {
                         .content("{\"payOrderNo\":\"" + rxNo + "\",\"bizType\":\"PRESCRIPTION\",\"bizOrderNo\":\"RX-001\",\"reasonCode\":\"OUT_OF_STOCK\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("SUCCESS"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void registrationPayRejectedWhenRegistrationPortMissing() throws Exception {
+        String patient = login("demo_patient");
+        var blocked = createReg("REG-NOPORT-001", "10.00");
+        Object original = ReflectionTestUtils.getField(payments, "registrationPort");
+        ObjectProvider<RegistrationPaymentPort> missing = Mockito.mock(ObjectProvider.class);
+        ReflectionTestUtils.setField(payments, "registrationPort", missing);
+        try {
+            web.perform(post("/api/v1/pay/orders/" + blocked.payOrderNo() + "/pay").header("Authorization", patient))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.code").value(503));
+            web.perform(get("/api/v1/pay/orders/" + blocked.payOrderNo()).header("Authorization", patient))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("PENDING_PAYMENT"))
+                    .andExpect(jsonPath("$.data.transaction").doesNotExist());
+            assertEquals(0, payableChecks.size());
+            assertEquals(0, confirmations.size());
+            assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM payment_transaction", Integer.class));
+        } finally {
+            ReflectionTestUtils.setField(payments, "registrationPort", original);
+        }
     }
 }
