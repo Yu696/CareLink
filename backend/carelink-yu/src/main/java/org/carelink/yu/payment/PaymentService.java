@@ -17,8 +17,6 @@ import lombok.RequiredArgsConstructor;
 import org.carelink.common.BusinessException;
 import org.carelink.common.ErrorCode;
 import org.carelink.yu.auth.LoginUser;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
@@ -32,8 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class PaymentService {
-    private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
-
     public static final String PENDING = "PENDING_PAYMENT";
     public static final String PAID = "PAID";
     public static final String CLOSED = "CLOSED";
@@ -168,27 +164,23 @@ public class PaymentService {
 
     // ------------------------------------------------------ 患者 Web 流程
 
-    /** OP-06：患者模拟支付。REGISTRATION 由流程层先核对时段并调用 PAY-02，再调用 REG-05 确认挂号。 */
+    /**
+     * OP-06：患者模拟支付。REGISTRATION 由流程层先核对时段并调用 PAY-02，再调用 REG-05 确认挂号；
+     * 挂号回写依赖不可用时直接拒绝支付（503），不允许缴费单已付而挂号单仍待支付。
+     */
     @Transactional
     public PaymentView payWeb(String payOrderNo, LoginUser actor) {
         var order = orderByNo(payOrderNo);
         boolean pendingRegistration = REGISTRATION.equals(order.getBizType()) && PENDING.equals(order.getStatus());
+        RegistrationPaymentPort port = null;
         if (pendingRegistration) {
-            var port = registrationPort.getIfAvailable();
-            if (port != null) {
-                port.assertRegistrationPayable(order.getBizOrderNo());
-            } else {
-                log.warn("RegistrationPaymentPort not wired; skip payable check for {}", order.getBizOrderNo());
-            }
+            port = registrationPort.getIfAvailable();
+            if (port == null) throw new BusinessException(ErrorCode.UNAVAILABLE);
+            port.assertRegistrationPayable(order.getBizOrderNo());
         }
         var view = doPayMock(order, actor);
         if (pendingRegistration) {
-            var port = registrationPort.getIfAvailable();
-            if (port != null) {
-                port.confirmPayment(order.getBizOrderNo(), order.getPayOrderNo(), view.paidAmount(), view.paidAt());
-            } else {
-                log.warn("RegistrationPaymentPort not wired; skip REG-05 for {}", order.getBizOrderNo());
-            }
+            port.confirmPayment(order.getBizOrderNo(), order.getPayOrderNo(), view.paidAmount(), view.paidAt());
         }
         return view;
     }
