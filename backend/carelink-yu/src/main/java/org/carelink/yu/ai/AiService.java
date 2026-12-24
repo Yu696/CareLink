@@ -95,7 +95,7 @@ public class AiService {
             if (value.equals((o.isObject()?o.path(key):o).asText(""))) return;
         throw invalid();
     }
-    private BusinessException invalid() { return new BusinessException(ErrorCode.AI_UNAVAILABLE); }
+    private BusinessException invalid() { return new BusinessException(ErrorCode.AI_OUTPUT_INVALID); }
 
     public Scene check(Chat chat) {
         var scene=scene(chat.sceneCode());

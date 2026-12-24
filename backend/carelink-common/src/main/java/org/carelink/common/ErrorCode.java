@@ -18,6 +18,9 @@ public enum ErrorCode {
     TRIAGE_CHANGED(409, 41015, "输入已变化，请刷新后重试"),
     TRIAGE_STOP(422, 41017, "常规导诊已停止，请联系人工导诊"),
 
+    // 公共 AI 业务码 46xxx（docs/三组联合设计/03_服务间公共接口.md：公共 AI 预留 46xxx）
+    AI_OUTPUT_INVALID(422, 46001, "智能输出不符合结构，请重试或转人工"),
+
     // 公共模块业务码 45xxx（docs/三组联合设计/05_余组公共模块.md），HTTP 状态与响应 code 分开。
     COMMON_INVALID(400, 45001, "参数有误"),
     COMMON_UNAUTHORIZED(401, 45002, "凭证无效"),
