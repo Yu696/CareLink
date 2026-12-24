@@ -50,6 +50,9 @@ carelink:
   jwt-key: "${CARELINK_JWT_KEY}"
   jwt-ttl: 2h
   service-token: "${CARELINK_SERVICE_TOKEN:}"
+  payment:
+    # 模拟支付入口仅在实训环境开启；关闭时 OP-06 返回 43012。
+    mock-enabled: "${CARELINK_PAYMENT_MOCK_ENABLED:false}"
 logging:
   pattern:
     level: "%5p [%X{traceId:-}]"
