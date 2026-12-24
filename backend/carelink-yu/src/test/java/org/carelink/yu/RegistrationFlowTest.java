@@ -16,6 +16,8 @@ import org.carelink.yu.registration.dto.SuspensionResult;
 import org.carelink.yu.registration.service.RegistrationOrderService;
 import org.carelink.yu.registration.service.RegistrationSuspensionService;
 import org.carelink.yu.registration.service.RegistrationWaitlistService;
+import org.carelink.yu.registration.mapper.RegistrationWaitlistMapper;
+import org.carelink.yu.registration.support.WaitlistExpiryJob;
 import org.carelink.yu.auth.LoginUser;
 import org.carelink.yu.payment.PaymentService;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +51,7 @@ class RegistrationFlowTest {
     @Autowired RegistrationOrderService orderService;
     @Autowired RegistrationSuspensionService suspensionService;
     @Autowired RegistrationWaitlistService waitlistService;
+    @Autowired RegistrationWaitlistMapper waitlistMapper;
     @Autowired PaymentService payments;
 
     @DynamicPropertySource
@@ -402,7 +405,8 @@ class RegistrationFlowTest {
         db.update("UPDATE registration_waitlist SET expires_at = ? WHERE id = ?",
                 LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1), Long.parseLong(waitId));
 
-        assertThat(waitlistService.expireOverdueById(Long.parseLong(waitId))).isTrue();
+        // 通过定时任务同款扫描逻辑处理过期候补。
+        new WaitlistExpiryJob(waitlistMapper, waitlistService).expireOverdue();
         assertThat(db.queryForObject("SELECT status FROM registration_waitlist WHERE id = ?",
                 String.class, Long.parseLong(waitId))).isEqualTo("EXPIRED");
         var next = db.queryForMap("SELECT status, assigned_slot_id FROM registration_waitlist WHERE id = 9001");
