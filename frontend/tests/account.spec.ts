@@ -5,7 +5,7 @@ async function login(page: Page, username: string, password: string) {
   await page.locator('#username').fill(username)
   await page.locator('#password').fill(password)
   await page.getByRole('button', { name:'登录', exact:true }).click()
-  await expect(page.getByRole('heading', { name:username==='demo_admin'?'个人信息':/^你好，/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name:username==='demo_admin'?'周排班':/^你好，/ })).toBeVisible()
 }
 
 test('患者注册、登录、刷新、越权拦截、修改密码及退出', async ({ page }) => {
