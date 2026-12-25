@@ -21,6 +21,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -56,6 +57,7 @@ class PaymentApiTest {
     @TestConfiguration
     static class TestConfig {
         @Bean
+        @Primary
         RegistrationPaymentPort registrationPaymentPort() {
             return new RegistrationPaymentPort() {
                 @Override
