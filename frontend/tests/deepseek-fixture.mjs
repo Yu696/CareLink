@@ -16,7 +16,7 @@ createServer(async (req,res)=>{
   }
   const output=body.messages[0].content.includes('deptId') ?
     {departments:[{deptId:'K1',rank:1,reason:'测试科室'}],doctors:[{deptId:'K1',doctorId:'D1',rank:1,reason:'测试医生'}]} :
-    {symptoms:[{symptomName:'虚构症状',presenceStatus:'PRESENT'}],riskLevel:'ROUTINE'}
+    {symptoms:[{symptomName:'虚构症状',presenceStatus:'PRESENT'}],riskLevel:body.messages.at(-1).content.includes('DEMO_STOP')?'EMERGENCY':'ROUTINE'}
   res.writeHead(200,{'content-type':'application/json'})
   res.end(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify(output)}}]}))
 }).listen(18169,'127.0.0.1')

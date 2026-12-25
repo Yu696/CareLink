@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { User, Lock, View, Hide, Right, Iphone } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { api, checkPassword } from './api'
+import { landing } from './shared/pages'
 import { useSession } from './session'
 import Brand from './Brand.vue'
 
@@ -33,13 +34,13 @@ async function submit() {
       checkPassword(password.value)
       if (phone.value && !/^[+]?[0-9]{6,19}$/.test(phone.value)) throw new Error('请输入有效的手机号码')
       await api.register(username.value, password.value, phone.value || undefined)
-      ElMessage.success('患者账号已创建，请登录')
+      ElMessage.success('注册成功，请登录后建立或绑定就诊档案')
       await router.replace('/login')
     } else {
       await session.login(username.value, password.value)
       if (remember.value) localStorage.setItem('carelink.username', username.value)
       else localStorage.removeItem('carelink.username')
-      await router.replace('/')
+      await router.replace(landing(session.user!.roles))
     }
   } catch (e) {
     error.value = (e as Error).message

@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia'
+import { usePatient } from './shared/patient'
 import { ref } from 'vue'
 import { api, tokenKey, type Account } from './api'
 
 export const useSession = defineStore('session', () => {
   const user = ref<Account | null>(null)
   function clear() {
+    usePatient().clear()
     user.value = null
     sessionStorage.removeItem(tokenKey)
   }

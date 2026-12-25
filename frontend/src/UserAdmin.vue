@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FilePreview from "./shared/FilePreview.vue"
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, request, checkPassword, type Account, type Role } from './api'
@@ -73,7 +74,8 @@ onMounted(()=>run(async()=>{roles.value=await api.roles();await load()}))
 </script>
 
 <template>
-  <div class="clinical">
+  <div class="cl-card clinical">
+    <h2>账号管理</h2>
     <p v-if="error" role="alert" class="error">{{error}}</p>
     <template v-if="mode==='list'">
       <form class="tools" @submit.prevent="search(1)">
@@ -83,18 +85,20 @@ onMounted(()=>run(async()=>{roles.value=await api.roles();await load()}))
         <select v-model="status" aria-label="状态筛选" @change="search(1)"><option value="">全部状态</option>
           <option value="ENABLED">启用</option><option value="DISABLED">停用</option></select>
         <button :disabled="busy">查询</button>
-        <button type="button" class="accent" @click="open('create')">新增账号</button>
+        <button type="button" class="accent" :disabled="busy" @click="open('create')">新增账号</button>
       </form>
-      <p v-if="!rows.length&&!busy">没有匹配的账号</p>
+      <p v-if="busy" role="status">正在加载账号…</p>
+      <p v-else-if="!rows.length&&!error">没有匹配的账号</p>
       <div v-for="row in rows" :key="row.userId" class="item">
-        <div><strong>{{row.realName||row.username}}</strong> <small>{{row.username}}</small>
+        <FilePreview :name="row.realName||row.username" :avatar="row.avatar" />
+        <div class="grow"><strong>{{row.realName||row.username}}</strong> <small>{{row.username}}</small>
           <p>{{format(row.roles)}} · {{row.status==='ENABLED'?'启用':'停用'}}</p></div>
         <div class="tools"><button @click="open('edit',row)">资料</button>
           <button @click="open('roles',row)">角色</button>
           <button @click="open('password',row)">重置密码</button>
           <button :disabled="busy" @click="toggle(row)">{{row.status==='ENABLED'?'停用':'启用'}}</button></div>
       </div>
-      <div class="tools"><small class="grow">共 {{total}} 个账号 · 第 {{page}} 页</small>
+      <div v-if="!busy" class="tools"><small class="grow">共 {{total}} 个账号 · 第 {{page}} 页</small>
         <button :disabled="page<=1||busy" @click="search(page-1)">上一页</button>
         <button :disabled="page*8>=total||busy" @click="search(page+1)">下一页</button></div>
     </template>
@@ -104,6 +108,7 @@ onMounted(()=>run(async()=>{roles.value=await api.roles();await load()}))
       <template v-if="mode==='edit'||mode==='create'">
         <label>姓名<input v-model.trim="name" maxlength="100" required></label>
         <label>手机号<input v-model.trim="phone" type="tel" :placeholder="selected?.phone||'选填'"></label>
+        <FilePreview :name="name||username" :avatar="selected?.avatar" :file="file" />
         <label>头像<input type="file" accept="image/jpeg,image/png" @change="file=($event.target as HTMLInputElement).files?.[0]"></label>
       </template>
       <label v-if="mode==='password'||mode==='create'">新密码<input v-model="password" autocomplete="new-password" type="password" minlength="8" required></label>

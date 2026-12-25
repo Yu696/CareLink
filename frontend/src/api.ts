@@ -27,22 +27,41 @@ http.interceptors.request.use(config => {
   }
   return config
 })
-http.interceptors.response.use(response => response, error => {
-  if (error.response?.status === 401 && error.config?.headers?.Authorization) {
-    sessionStorage.removeItem(tokenKey)
-    window.dispatchEvent(new Event('carelink:expired'))
+export class ApiError extends Error {
+  constructor(message: string, readonly code?: number, readonly traceId?: string, readonly status?: number) {
+    super(message)
   }
-  const message = error.response?.data?.message
-  return Promise.reject(new Error(message || '暂时无法连接服务，请检查网络或稍后重试'))
+}
+export function expireSession(token: string | null) {
+  if (!token || token !== sessionStorage.getItem(tokenKey)) return
+  sessionStorage.removeItem(tokenKey)
+  window.dispatchEvent(new Event('carelink:expired'))
+}
+http.interceptors.response.use(response => response, error => {
+  const status = error.response?.status
+  if (status === 401) expireSession(error.config?.headers?.Authorization?.slice(7))
+  const result = error.response?.data
+  const fallback = error.code === 'ECONNABORTED' ? '请求超时，请刷新确认处理结果' : '暂时无法连接服务，请检查网络或稍后重试'
+  return Promise.reject(new ApiError(result?.message || fallback, result?.code, result?.traceId, status))
 })
 
+export async function downloadFile(id: string) {
+  if (!/^\d+$/.test(id)) throw new Error('无效的文件编号')
+  return (await http.get<Blob>('/files/' + id + '/download', { responseType: 'blob' })).data
+}
+
 // Business modules share the same /api/v1 base URL, session handling and error mapping.
-export async function request<T>(method: string, url: string, data?: unknown, key?: string) {
+export async function request<T>(method: string, url: string, data?: unknown, key?: string, options: { timeout?: number, signal?: AbortSignal } = {}) {
   if (!url.startsWith('/') || url.startsWith('//') || url.includes('\\')) {
     throw new Error('请使用组内 API 相对路径')
   }
-  const { data: result } = await http.request<Result<T>>({ method, url, data, headers: key ? { 'Idempotency-Key': key } : undefined })
-  if (result.code !== 200) throw new Error(result.message)
+  const ai = url.startsWith('/triage/') || /^\/scheduling\/rules\/\d+\/parse$/.test(url)
+  const { data: result } = await http.request<Result<T>>({
+    method, url, data, signal: options.signal,
+    timeout: options.timeout ?? (ai ? 75000 : 12000),
+    headers: key ? { 'Idempotency-Key': key } : undefined
+  })
+  if (![200,202].includes(result.code)) throw new ApiError(result.message, result.code, result.traceId)
   return result.data
 }
 export const api = {
