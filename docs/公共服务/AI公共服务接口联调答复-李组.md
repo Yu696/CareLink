@@ -2,7 +2,7 @@
 
 > 针对李组 `ASSIGN` / `DIAGNOSIS` / `PHARMACY_REVIEW` 三场景的 input 结构、提示词、错误码与调用约定。
 
-> V0.2 · 余组（[Yu696](https://github.com/Yu696)）回填 · 配套 [AI 公共服务接口需求清单](AI公共服务接口需求清单.md) 与 [08 三组门诊契约](../三组联合设计/08_过敏史与三组门诊契约.md)。
+> V0.3 · 余组（[Yu696](https://github.com/Yu696)）回填 · 配套 [AI 公共服务接口需求清单](AI公共服务接口需求清单.md) 与 [08 三组门诊契约](../三组联合设计/08_过敏史与三组门诊契约.md)。
 
 > 三场景均走 AI-002 结构化输出接口 `POST /internal/v1/ai/structured`，`schemaVersion` 统一为 `"1"`。
 
@@ -92,7 +92,7 @@
 
 ## 2. 提示词
 
-公共服务维护场景提示词。以下为 v2 的场景部分，公共服务另行附加统一输出格式要求。请求仍使用 schemaVersion "1"。
+公共服务维护场景提示词。诊断建议使用 diagnosis-v3，设备分配和审方沿用 v2。诊断建议附带 JSON 示例，要求 diagnosisAdvice 和 evidence 各为一个字符串。请求仍使用 schemaVersion "1"。
 
 | 场景 | 现有提示词 |
 | --- | --- |
@@ -133,7 +133,7 @@ HTTP 200 时从 `data.output` 读取业务字段。示例对应第 1 节，版�
   "data": {
     "requestId": "li-diag-001",
     "modelVersion": "deepseek-flash",
-    "promptVersion": "diagnosis-v2",
+    "promptVersion": "diagnosis-v3",
     "output": {
       "diagnosisAdvice": "请医生结合复查目的核对结果。",
       "evidence": "血常规-白细胞 12.3×10^9/L，参考范围 4.0-10.0×10^9/L",
@@ -182,6 +182,8 @@ HTTP 200 时从 `data.output` 读取业务字段。示例对应第 1 节，版�
 | 未知场景、必填项缺失、数组格式或版本错误 | 400 | 400 | 修正参数 |
 | 请求编号、输入长度或脱敏检查失败 | 400 | 45001 | 检查 requestId 和脱敏内容 |
 | 模型生成内容为非法 JSON、结构或枚举不合规 | 422 | 46001 | 设备本地分配、诊断落 FAILED、审方落 UNCHECKED |
+
+DIAGNOSIS 首次输出格式有误且耗时不足 8 秒时，余组使用同一份脱敏输入和格式提示再生成一次，仍不合规则返回 422/46001。调用方不做自动重试。
 
 按 HTTP 状态和业务 code 处理，避免依赖 message。失败时不自动重复提交，记录 traceId 便于排查。
 

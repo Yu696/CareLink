@@ -171,6 +171,15 @@ data: {"requestId":"ai-followup-001","finishReason":"STOP","modelVersion":"demo-
 | 模型输出不符合约定 | AI-002 返回 HTTP 422 / 46001，包括模型生成非法 JSON | 不保存错误症状，不展示不存在的医生或科室 |
 | 模型不可用或超时 | HTTP 503 / 41008（流式限开始前） | 保留已输入信息，提供人工入口，不自行推断风险已解除 |
 
+### 结构化输出纠错
+
+仅 DIAGNOSIS（diagnosis-v3）和 EMR_GENERATION（emr_generation-v2）启用，schemaVersion 仍为 "1"。
+
+- DIAGNOSIS 将多项依据合并到一个 evidence 字符串，diagnosisAdvice 也为字符串。missingFields 是字符串数组。
+- EMR_GENERATION 要求 sections、evidenceRefs 为数组。draft 是各章节合并后的纯文本字符串。missingFields、warnings 是字符串数组。返回的 evidenceRefs 只能来自输入集合。
+- 首次生成的 JSON 无法解析、缺字段或类型错误，且耗时不足 8 秒时，服务仅用原始脱敏输入和加强的格式提示再生成一次。每次业务请求最多调用模型两次。该限制为第二次连接和读取预留时间。
+- 两次格式校验均失败或超出纠错时间窗口时返回 422/46001。引用未提供的证据直接拒绝。鉴权失败、参数错误或模型不可用均不重试。调用方保留原始资料并转人工核对，不重复提交。
+
 AI-002 使用统一 Result 错误体，按 HTTP 状态和业务 code 处理。参数错误为 400/400，请求编号、输入长度或脱敏检查失败为 400/45001。公共服务访问模型连接超时 5 秒、读取超时 60 秒。建议结构化调用方连接超时 5 秒、读取超时 75 秒，不自动重试。详见[李组联调答复](AI公共服务接口联调答复-李组.md)。
 
 ## 6. 后续三组补充模板

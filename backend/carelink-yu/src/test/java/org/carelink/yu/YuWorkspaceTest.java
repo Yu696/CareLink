@@ -190,7 +190,7 @@ class YuWorkspaceTest {
     @Test void liOutputContract() throws Exception {
         liRequest("DIAGNOSIS",Map.of("results",List.of(Map.of("name","演示项","value","1"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.output.evidence").value("演示项"))
-                .andExpect(jsonPath("$.data.promptVersion").value("diagnosis-v2"));
+                .andExpect(jsonPath("$.data.promptVersion").value("diagnosis-v3"));
         liRequest("PHARMACY_REVIEW",Map.of("items",List.of(Map.of("drugName","demo"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.output.aiSuggestion").value("UNCHECKED"));
         for (String marker:List.of("bad-enum","long-note","bad-json","force-pass"))
