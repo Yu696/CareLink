@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<title>仪器管理 · CareLink</title>
+<link rel="stylesheet" href="equipment.css">
+<header><div><strong>＋ CareLink</strong>　 /　管理端　 /　检查检验</div></header>
+<main>
+<section class="row"><div><h1>仪器管理</h1><p>维护仪器档案、值守医生和可执行的检查项目</p></div>
+<button id="add" disabled>＋ 新增仪器</button></section>
+<form id="access" class="panel row">
+<label>管理员访问令牌<input id="token" type="password" autocomplete="off" required placeholder="仅在当前页面内存中使用"></label>
+<button>连接</button><button type="button" class="plain" id="exit" hidden>断开</button>
+</form>
+<p id="message" role="status">请使用已登录管理员的访问令牌。关闭或刷新页面后需要重新连接。</p>
+<section id="workspace" hidden>
+<div class="panel">
+<div class="row">
+<input type="search" id="search" aria-label="搜索仪器" placeholder="搜索名称、编码、类型或科室 ID">
+<select id="filter" aria-label="筛选状态"><option value="">全部状态</option><option>可分配</option><option>维修中</option><option>忙碌</option><option>未在岗</option><option>已停用</option></select>
+<button class="plain" id="reload">刷新</button>
+</div>
+<div class="scroll"><table><thead><tr><th>名称 / 编码</th><th>科室 ID · 类型</th><th>位置</th><th>值守医生 ID</th><th>当前状态</th><th>未完成</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="total"></p>
+</div>
+<p>忙碌但在岗的设备可继续排队。报修和离岗请在检查工作站操作，以便处理正在等待的患者。</p>
+</section>
+</main>
+<dialog id="drawer" aria-labelledby="heading">
+<section class="row"><h2 id="heading">新增仪器</h2><button class="plain" id="close">关闭</button></section>
+<p role="alert" id="error"></p>
+<form id="profile">
+<div class="grid">
+<label>编码<input required maxlength="64" name="equipCode"></label>
+<label>名称<input required maxlength="128" name="equipName"></label>
+<label>科室 ID<input required pattern="[1-9][0-9]*" name="departmentId"></label>
+<label>仪器类型<input required maxlength="32" name="equipType" placeholder="例如 CT"></label>
+<label>服务区域<input maxlength="32" name="serviceZone"></label>
+<label>位置<input maxlength="128" name="location"></label>
+</div>
+<div class="row"><button>保存档案</button><span id="hint">新仪器默认停用，保存后可绑定医生和项目。</span></div>
+</form>
+<section id="extra" hidden>
+<h3>值守安排</h3>
+<form class="row" id="doctor"><input required aria-label="检查医生 ID" placeholder="检查医生 ID" id="doctorId" pattern="[1-9][0-9]*"><button>绑定医生</button><button class="plain" type="button" id="unbind">解除绑定</button></form>
+<p>更换值守医生后，需由新医生在工作站确认上岗。</p>
+<h3>可执行项目</h3>
+<div id="projects" class="row"></div>
+<form class="row" id="link"><input required aria-label="检查项目 ID" placeholder="检查项目 ID" id="project" pattern="[1-9][0-9]*"><button>关联项目</button></form>
+<h3>启用管理</h3>
+<div class="row"><span id="status"></span><button id="toggle"></button></div>
+</section>
+</dialog>
+<script src="equipment.js"></script>
+</html>

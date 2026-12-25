@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.carelink.li.mapper.MedicalTechnologyMapper">
+    <sql id="catalogFilter">
+        FROM medical_technology
+        WHERE enabled = #{enabled}
+        <if test="type != null">
+            AND tech_type = #{type}
+        </if>
+        <if test="keyword != null">
+            AND (LOCATE(#{keyword}, tech_name) > 0 OR LOCATE(#{keyword}, tech_code) > 0)
+        </if>
+    </sql>
+
+    <select id="countCatalog" resultType="long">
+        SELECT COUNT(*) <include refid="catalogFilter"/>
+    </select>
+
+    <select id="findPage" resultType="com.carelink.li.entity.MedicalTechnology">
+        SELECT id, tech_name, tech_type, tech_price, required_equip_type, department_id, enabled
+        <include refid="catalogFilter"/>
+        ORDER BY id
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+</mapper>
