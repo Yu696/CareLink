@@ -1,6 +1,18 @@
 server:
   port: ${SERVER_PORT:8081}
 
+carelink:
+  ai:
+    base-url: ${CARELINK_AI_BASE_URL:}
+    service-token: ${CARELINK_AI_SERVICE_TOKEN:}
+    connect-timeout-ms: ${CARELINK_AI_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${CARELINK_AI_READ_TIMEOUT_MS:75000}
+  shen:
+    base-url: ${CARELINK_SHEN_BASE_URL:}
+    service-token: ${CARELINK_SHEN_SERVICE_TOKEN:}
+    connect-timeout-ms: ${CARELINK_SHEN_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${CARELINK_SHEN_READ_TIMEOUT_MS:15000}
+
 spring:
   application:
     name: carelink-li-medtech
