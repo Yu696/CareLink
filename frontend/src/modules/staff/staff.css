@@ -1,0 +1,42 @@
+.st-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+.st-table-wrap { overflow-x:auto; min-width:0 }
+.st-table { width:100%; border-collapse:collapse; font-size:13px; min-width:720px }
+.st-table th,.st-table td { border-bottom:1px solid #e7eeee; padding:10px 8px; text-align:left; vertical-align:top }
+.st-table th { color:#647878; font-weight:500; white-space:nowrap }
+.st-table td .tools { gap:6px }
+.st-tag { display:inline-block; padding:2px 8px; border-radius:6px; font-size:12px; font-weight:600; background:#edf4f3; color:#3f5f5c; margin:2px 6px 2px 0; white-space:nowrap }
+.st-tag.ok { background:#e3f6f1; color:#006e64 }
+.st-tag.warn { background:#fff5e5; color:#865111 }
+.st-tag.off { background:#eef1f1; color:#5f7370 }
+.st-tag.danger { background:#fdecef; color:#a32339 }
+.st-tag.info { background:#e6effc; color:#1c4f96 }
+.st-form-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px 14px }
+.st-form-grid label { display:grid; gap:5px; font-size:13px; font-weight:600; color:#2c4b48 }
+.st-form-grid label input,.st-form-grid label select,.st-form-grid label textarea { font-weight:400; width:100% }
+.st-wide { grid-column:1 / -1 }
+.st-label { display:block; font-size:13px; font-weight:600; color:#2c4b48; margin-bottom:6px }
+.st-checks { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px }
+.st-check { display:flex; align-items:center; gap:6px; font-size:14px; font-weight:400; white-space:nowrap }
+.st-check input { width:16px; height:16px; accent-color:#00796e }
+.st-pager { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:13px; color:#647878 }
+.st-drawer-mask { position:fixed; inset:0; background:#0b2b2b55; z-index:40; display:flex; justify-content:flex-end }
+.st-drawer { width:min(480px,100%); background:#fff; height:100%; overflow:auto; padding:22px; box-shadow:-8px 0 30px #0a2f2f22; display:grid; gap:14px; align-content:start }
+.st-drawer h3 { font-size:18px }
+.st-drawer .row { display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid #edf3f2; font-size:14px }
+.st-drawer .row label { display:flex; align-items:center; gap:5px; font-size:13px; white-space:nowrap }
+.st-dl { display:grid; grid-template-columns:110px minmax(0,1fr); gap:9px 14px; font-size:14px }
+.st-dl dt { color:#647878 }
+.st-dl dd { margin:0; overflow-wrap:anywhere }
+.st-hint { font-size:13px; color:#59736f }
+@media(max-width:620px) {
+  .st-drawer { width:100%; padding:16px }
+  .st-dl { grid-template-columns:88px minmax(0,1fr) }
+}
+.st-drawer.wide { width:min(640px,100%) }
+.clinical button.st-danger { color:#b32a40; background:#fdecef }
+.st-skeleton { display:grid; gap:10px }
+.st-skeleton span { height:44px; border-radius:10px; background:linear-gradient(90deg,#eef4f3 25%,#f7fbfa 37%,#eef4f3 63%); background-size:400% 100%; animation:st-shimmer 1.4s ease infinite }
+@keyframes st-shimmer { 0% { background-position:100% 0 } 100% { background-position:0 0 } }
+.st-field-error { color:#b32a40; font-size:12px; font-weight:500; line-height:1.4 }
+.cl-card.clinical.st-page .tools button:not(.accent):not(.st-danger) { background:#fff; border:1px solid #cfdfdb; color:#274a48 }
+.cl-card.clinical.st-page .tools button:not(.accent):not(.st-danger):hover:not(:disabled) { background:#f1f8f6 }
