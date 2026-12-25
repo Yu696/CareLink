@@ -1,0 +1,284 @@
+package org.carelink.yu;
+
+import com.fasterxml.jackson.databind.*;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+import org.carelink.yu.registration.support.TriageGateway;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.*;
+import org.springframework.test.web.servlet.*;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@ActiveProfiles("demo")
+@AutoConfigureMockMvc
+class YuWorkspaceTest {
+    static final ObjectMapper JSON=new ObjectMapper();
+    static final String SHEN=UUID.randomUUID().toString(), LI=UUID.randomUUID().toString();
+    static final String PASS=UUID.randomUUID().toString(), T="/api/v1/triage";
+    static HttpServer server;
+    static final javax.crypto.SecretKey GRANT=io.jsonwebtoken.Jwts.SIG.HS256.key().build();
+    @TempDir static Path root;
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate db;
+    @Autowired TriageGateway gateway;
+
+    @DynamicPropertySource
+    static void props(DynamicPropertyRegistry p) throws IOException {
+        server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        server.createContext("/chat/completions",e->{
+            try(e) {
+                var req=JSON.readTree(e.getRequestBody());
+                String prompt=req.at("/messages/0/content").asText();
+                String input=req.at("/messages/1/content").asText();
+                if (!"Bearer test".equals(e.getRequestHeaders().getFirst("Authorization")) ||
+                    !req.path("model").asText().equals("deepseek-flash") || !req.at("/thinking/type").asText().equals("enabled"))
+                    { e.sendResponseHeaders(400,-1); return; }
+                String body;
+                if (req.path("stream").asBoolean()) {
+                    e.getResponseHeaders().set("Content-Type","text/event-stream");
+                    body="""
+                        data: {"choices":[{"delta":{"reasoning_content":"hidden"}}]}
+
+                        data: {"choices":[{"delta":{"content":"请补充持续时间"}}]}
+
+                        data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
+
+                        data: [DONE]
+
+                        """;
+                } else {
+                    e.getResponseHeaders().set("Content-Type","application/json");
+                    String content;
+                    if (input.contains("offline")) { e.sendResponseHeaders(503,-1); return; }
+                    if (input.contains("bad-json")) content="{";
+                    else if (prompt.contains("missingFields") && prompt.contains("results"))
+                        content="{\"diagnosisAdvice\":\"待核对\",\"evidence\":\"演示项\",\"missingFields\":[]}";
+                    else if (prompt.contains("aiSuggestion")) {
+                        String suggestion=input.contains("bad-enum")?"OK":input.contains("force-pass")?"PASS":"UNCHECKED";
+                        content=JSON.writeValueAsString(Map.of("aiSuggestion",suggestion,"warnings",List.of(),
+                            "aiRemark","字".repeat(input.contains("long-note")?1001:1000)));
+                    } else if (prompt.contains("deptId")) {
+                        content="""
+                            {"departments":[{"deptId":"K1","rank":1,"reason":"演示"}],
+                             "doctors":[{"deptId":"K1","doctorId":"D1","rank":1,"reason":"演示"}]}
+                            """;
+                        if (input.contains("invalid-dept")) content=content.replace("K1","K99");
+                    } else if (prompt.contains("equipmentRef")) content="{\"equipmentRef\":\"E1\",\"reason\":\"空闲\"}";
+                    else content="""
+                        {"riskLevel":"%s","symptoms":[{"symptomName":"测试不适","presenceStatus":"PRESENT"}]}
+                        """.formatted(input.contains("urgent-test")?"EMERGENCY":"ROUTINE");
+                    body=JSON.writeValueAsString(Map.of("choices",List.of(Map.of("finish_reason","stop",
+                            "message",Map.of("content",content)))));
+                }
+                byte[] bytes=body.getBytes(StandardCharsets.UTF_8);
+                e.sendResponseHeaders(200,bytes.length);
+                e.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        p.add("carelink.ai.base-url",()->"http://127.0.0.1:"+server.getAddress().getPort());
+        p.add("DEEPSEEK_API_KEY",()->"test");
+        p.add("DEEPSEEK_MODEL",()->"deepseek-flash");
+        p.add("CARELINK_SHEN_GRANT_KEY",()->Base64.getEncoder().encodeToString(GRANT.getEncoded()));
+        p.add("carelink.services.shen",()->SHEN);
+        p.add("carelink.services.li",()->LI);
+        p.add("carelink.demo-password",()->PASS);
+        p.add("carelink.files-root",()->root.toString());
+        p.add("spring.datasource.url",()->"jdbc:h2:mem:yu_workspace;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
+    }
+    @AfterAll static void stop() { if(server!=null) server.stop(0); }
+
+    JsonNode data(MockHttpServletRequestBuilder q) throws Exception {
+        var r=mvc.perform(q).andExpect(status().is2xxSuccessful()).andReturn();
+        return JSON.readTree(r.getResponse().getContentAsByteArray()).get("data");
+    }
+    String login(String user) throws Exception {
+        return "Bearer "+data(post("/api/v1/auth/login").contentType("application/json")
+                .content(JSON.writeValueAsBytes(Map.of("username",user,"password",PASS)))).get("token").asText();
+    }
+    MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder q,String token,Object body) throws Exception {
+        return q.header("Authorization",token).contentType("application/json").content(JSON.writeValueAsBytes(body));
+    }
+
+    @Test void accounts() throws Exception {
+        String admin=login("demo_admin"), patient=login("demo_patient");
+        String users="/api/v1/users";
+        mvc.perform(get(users).header("Authorization",patient)).andExpect(status().isForbidden());
+        var user=data(json(post(users),admin,Map.of("username","new_staff","password",PASS,"realName","测试","roleIds",List.of(103))));
+        String path=users+"/"+user.get("userId").asText();
+        assertThat(data(get(users).param("roleCode","DOCTOR").param("keyword","new_staff")
+                .header("Authorization",admin)).get("total").asInt()).isOne();
+        String staff=login("new_staff");
+        data(json(put(path+"/password"),admin,Map.of("newPassword",UUID.randomUUID().toString())));
+        mvc.perform(get("/api/v1/auth/me").header("Authorization",staff)).andExpect(status().isUnauthorized());
+        data(json(patch(path+"/status"),admin,Map.of("status","DISABLED")));
+        try {
+            data(json(put(users+"/1003/roles"),admin,Map.of("roleIds",List.of(104))));
+            assertThat(db.queryForObject("select outpatient_enabled from doctor_department where id=3101",Integer.class)).isZero();
+        } finally {
+            data(json(put(users+"/1003/roles"),admin,Map.of("roleIds",List.of(103,104,108))));
+            db.update("update doctor_department set outpatient_enabled=1 where id=3101");
+        }
+    }
+    @Test void archiveIsolation() throws Exception {
+        String url="/internal/v1/files";
+        var part=new MockMultipartFile("file","档案.json","application/json","{}".getBytes());
+        var file=data(multipart(url).file(part).param("bizType","EMR_ARCHIVE").param("bizId","1")
+                .header("X-Service-Token",SHEN).header("X-Actor-User-Id","1003").header("Idempotency-Key","archive"));
+        assertThat(file.has("storagePath")).isFalse();
+        String path=url+"/"+file.get("fileId").asText();
+        mvc.perform(get(path).param("bizType","EMR_ARCHIVE").param("bizId","2").header("X-Service-Token",SHEN))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(path).param("bizType","EMR_ARCHIVE").param("bizId","1").header("X-Service-Token",LI))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(path+"/download").param("bizType","EMR_ARCHIVE").param("bizId","1").header("X-Service-Token",SHEN))
+                .andExpect(status().isOk()).andExpect(content().bytes("{}".getBytes()));
+        mvc.perform(get("/api/v1/files/"+file.get("fileId").asText()).header("Authorization",login("demo_admin")))
+                .andExpect(status().isForbidden());
+    }
+    @Test void grantBoundToPatientAndEncounter() throws Exception {
+        var grant=io.jsonwebtoken.Jwts.builder().issuer("carelink-shen").subject("1003").audience().add("carelink-yu").and()
+                .issuedAt(new Date()).expiration(new Date(System.currentTimeMillis()+60000))
+                .claim("purpose","INPATIENT_RECORD").claim("scope","patient:read")
+                .claim("items",List.of(Map.of("patientId","2001","encounterId","45"))).signWith(GRANT).compact();
+        for(String id:List.of("45","46")) {
+            var response=data(post("/internal/v1/patients/verify-access").header("X-Service-Token",SHEN)
+                    .header("X-CareLink-Grant",grant).header("X-Actor-User-Id","1003").contentType("application/json")
+                    .content(JSON.writeValueAsBytes(Map.of("patientId",2001,"encounterId",id,"purpose","INPATIENT_RECORD"))));
+            assertThat(response.get("allowed").asBoolean()).isEqualTo(id.equals("45"));
+        }
+    }
+
+    @Test void aiScopes() throws Exception {
+        var body=Map.of("requestId","r1","sceneCode","ASSIGN","schemaVersion","1","input",Map.of("candidates",List.of(Map.of("equipmentRef","E1","load",0))));
+        String path="/internal/v1/ai/structured";
+        mvc.perform(post(path).header("X-Service-Token",SHEN).contentType("application/json").content(JSON.writeValueAsBytes(body)))
+                .andExpect(status().isForbidden());
+        assertThat(data(post(path).header("X-Service-Token",LI).contentType("application/json")
+                .content(JSON.writeValueAsBytes(body))).at("/output/equipmentRef").asText()).isEqualTo("E1");
+    }
+
+    private ResultActions liRequest(String scene,Map<String,?> input) throws Exception {
+        var body=Map.of("requestId","li-test","sceneCode",scene,"schemaVersion","1","input",input);
+        return mvc.perform(post("/internal/v1/ai/structured").header("X-Service-Token",LI)
+                .contentType("application/json").content(JSON.writeValueAsBytes(body)));
+    }
+
+    @Test void liRequiredRows() throws Exception {
+        for (var rows:List.of(List.of(),List.of("E1"),List.of(Map.of("equipmentRef"," "))))
+            liRequest("ASSIGN",Map.of("candidates",rows)).andExpect(status().isBadRequest());
+        liRequest("DIAGNOSIS",Map.of("results",List.of(Map.of("name","A","value","1"),Map.of("name","B"))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(400));
+        liRequest("PHARMACY_REVIEW",Map.of("items",List.of(Map.of("drugName",12))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test void liOutputContract() throws Exception {
+        liRequest("DIAGNOSIS",Map.of("results",List.of(Map.of("name","演示项","value","1"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.output.evidence").value("演示项"))
+                .andExpect(jsonPath("$.data.promptVersion").value("diagnosis-v3"));
+        liRequest("PHARMACY_REVIEW",Map.of("items",List.of(Map.of("drugName","demo"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.output.aiSuggestion").value("UNCHECKED"));
+        for (String marker:List.of("bad-enum","long-note","bad-json","force-pass"))
+            liRequest("PHARMACY_REVIEW",Map.of("items",List.of(Map.of("drugName",marker))))
+                    .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value(46001));
+        liRequest("ASSIGN",Map.of("candidates",List.of(Map.of("equipmentRef","E2"))))
+                .andExpect(status().isUnprocessableEntity());
+        liRequest("ASSIGN",Map.of("candidates",List.of(Map.of("equipmentRef","offline"))))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value(41008));
+    }
+
+    String openSession(String token) throws Exception {
+        String key=UUID.randomUUID().toString();
+        var body=Map.of("patientId",2001);
+        var s=data(json(post(T+"/sessions"),token,body).header("Idempotency-Key",key));
+        assertThat(data(json(post(T+"/sessions"),token,body).header("Idempotency-Key",key))).isEqualTo(s);
+        mvc.perform(json(post(T+"/sessions"),token,Map.of("patientId",2001,"title","different"))
+                .header("Idempotency-Key",key)).andExpect(status().isConflict());
+        return T+"/sessions/"+s.get("sessionId").asText();
+    }
+    String send(String session,String token,String text) throws Exception {
+        var input=Map.of("clientMessageId","m1","content",text);
+        var a=data(json(post(session+"/messages"),token,input));
+        assertThat(data(json(post(session+"/messages"),token,input))).isEqualTo(a);
+        var async=mvc.perform(get(a.path("streamUrl").asText()).header("Authorization",token))
+                .andExpect(request().asyncStarted()).andReturn();
+        async.getAsyncResult(9000);
+        return async.getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+    @Test void routineAndExpiry() throws Exception {
+        String token=login("demo_patient");
+        String session=openSession(token);
+        mvc.perform(get(session).header("Authorization",login("demo_doctor"))).andExpect(status().isNotFound());
+        assertThat(send(session,token,"演示症状")).contains("event:delta","event:done").doesNotContain("hidden");
+        var symptoms=data(get(session+"/symptoms").header("Authorization",token));
+        String id=symptoms.at("/items/0/symptomId").asText();
+        mvc.perform(json(post(session+"/symptoms/confirm"),token,Map.of("inputVersion",0,"symptomIds",List.of(id))))
+                .andExpect(status().isConflict());
+        data(json(post(session+"/symptoms/confirm"),token,Map.of("inputVersion",1,"symptomIds",List.of(id))));
+        var created=data(json(post(session+"/results"),token,Map.of("inputVersion",1)).header("Idempotency-Key",UUID.randomUUID().toString()));
+        Long rid=created.get("resultId").asLong();
+        var result=awaitResult(rid,token);
+        assertThat(result.get("appointmentEnabled").asBoolean()).isTrue();
+        assertThat(gateway.validateRecommendation(rid,2001L,201L,3001L,1002L).valid()).isTrue();
+        assertThat(gateway.validateRecommendation(rid,2002L,201L,3001L,1002L).valid()).isFalse();
+        assertThat(gateway.validateRecommendation(rid,2001L,999L,null,1002L).valid()).isFalse();
+        var order=Map.of("patientId","2001","scheduleId","4101","slotId","5001","sourceType","AI_TRIAGE",
+                "sourceId",rid.toString(),"selectionMode","DOCTOR","recommendedDoctorId","3001");
+        var booked=data(json(post("/api/v1/registration/orders"),token,order).header("Idempotency-Key","triage-book"));
+        assertThat(booked.path("status").asText()).isEqualTo("PENDING_PAYMENT");
+        db.update("UPDATE triage_result SET expires_at=? WHERE id=?",java.time.LocalDateTime.of(2001,1,1,0,0),rid);
+        assertThat(gateway.validateRecommendation(rid,2001L,201L,null,1002L).reasonCode()).isEqualTo("EXPIRED");
+    }
+    JsonNode awaitResult(Long id,String token) throws Exception {
+        for (int n=0;n<80;n++) {
+            var row=data(get(T+"/results/"+id).header("Authorization",token));
+            if (!row.path("resultStatus").asText().equals("GENERATING")) return row;
+            Thread.sleep(60);
+        }
+        throw new AssertionError("generation timeout");
+    }
+    @Test void manualInputAndInvalidDepartment() throws Exception {
+        String token=login("demo_patient"), session=openSession(token);
+        var item=data(json(post(session+"/symptoms"),token,
+                Map.of("inputVersion",0,"symptomName","invalid-dept","presenceStatus","PRESENT")));
+        var symptom=item.at("/symptom/symptomId").asText();
+        for(int n=0;n<60;n++){
+            if (!data(get(session+"/symptoms").header("Authorization",token)).path("risk").isNull()) break;
+            Thread.sleep(80);
+        }
+        data(json(post(session+"/symptoms/confirm"),token,Map.of("inputVersion",1,"symptomIds",List.of(symptom))));
+        var created=data(json(post(session+"/results"),token,Map.of("inputVersion",1)).header("Idempotency-Key","invalid-dept"));
+        var result=awaitResult(created.get("resultId").asLong(),token);
+        assertThat(result.get("resultStatus").asText()).isEqualTo("FAILED");
+        assertThat(result.path("appointmentEnabled").asBoolean()).isFalse();
+        data(json(patch(T+"/symptoms/"+symptom),token,Map.of("inputVersion",1,"duration","一天")));
+        data(delete(T+"/symptoms/"+symptom).param("inputVersion","2").header("Authorization",token));
+        data(post(session+"/close").header("Authorization",token));
+    }
+
+    @Test void risksAndFailures() throws Exception {
+        String token=login("demo_patient");
+        String session=openSession(token);
+        assertThat(send(session,token,"urgent-test")).contains("event:risk","STOP_ROUTINE","event:done");
+        var risk=data(get(session+"/symptoms").header("Authorization",token)).at("/risk/riskRecordId").asText();
+        data(post(T+"/risks/"+risk+"/acknowledge").header("Authorization",token));
+        mvc.perform(json(post(session+"/results"),token,Map.of("inputVersion",1)).header("Idempotency-Key","risk"))
+                .andExpect(status().isUnprocessableEntity());
+        assertThat(send(openSession(token),token,"offline")).contains("event:error","41008");
+    }
+}

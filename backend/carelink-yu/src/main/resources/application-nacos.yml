@@ -1,0 +1,17 @@
+spring:
+  config:
+    import: "optional:nacos:${spring.application.name}.yaml?group=${CARELINK_NACOS_GROUP:CARELINK}"
+  cloud:
+    nacos:
+      username: "${CARELINK_NACOS_USERNAME}"
+      password: "${CARELINK_NACOS_PASSWORD}"
+      discovery:
+        enabled: true
+        server-addr: "${CARELINK_NACOS_ADDR:127.0.0.1:8848}"
+        namespace: "${CARELINK_NACOS_NAMESPACE:}"
+        group: "${CARELINK_NACOS_GROUP:CARELINK}"
+      config:
+        enabled: true
+        server-addr: "${CARELINK_NACOS_ADDR:127.0.0.1:8848}"
+        namespace: "${CARELINK_NACOS_NAMESPACE:}"
+        group: "${CARELINK_NACOS_GROUP:CARELINK}"
