@@ -13,12 +13,10 @@ import org.carelink.yu.registration.enums.OrderStatus;
 import org.carelink.yu.registration.enums.PayStatus;
 import org.carelink.yu.registration.mapper.RegistrationOrderMapper;
 import org.carelink.yu.registration.service.RegistrationOrderService;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /** 为缴费 OP-06 流程提供挂号时段校验与 REG-05 确认收款。 */
 @Component
-@Profile("!demo")
 @RequiredArgsConstructor
 public class RegistrationPaymentAdapter implements RegistrationPaymentPort {
     private final RegistrationOrderMapper orders;

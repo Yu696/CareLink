@@ -1,0 +1,39 @@
+.pay-page { display:grid; gap:16px; min-width:0 }
+.pay-page-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+.pay-page-head h2 { font-size:24px }
+.pay-link { color:#00796e; font-weight:600; font-size:14px }
+.pay-card { padding:24px }
+.pay-head { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap }
+.pay-title { font-size:19px; margin:0 0 6px }
+.pay-sub { color:#647878; font-size:13px; overflow-wrap:anywhere }
+.pay-tag { display:inline-block; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:650; white-space:nowrap }
+.pay-tag.ok { background:#e3f6f1; color:#006e64 }
+.pay-tag.warn { background:#fff5e5; color:#865111 }
+.pay-tag.info { background:#e6effc; color:#1c4f96 }
+.pay-tag.muted { background:#eef1f1; color:#5f7370 }
+.pay-meta { display:grid; grid-template-columns:96px minmax(0,1fr); gap:8px 14px; margin:18px 0 0; font-size:14px }
+.pay-meta dt { color:#647878 }
+.pay-meta dd { margin:0; overflow-wrap:anywhere }
+.pay-amount { font-size:20px; color:#103f3b }
+.pay-table-wrap { overflow-x:auto; margin-top:16px }
+.pay-table { width:100%; border-collapse:collapse; font-size:13px; min-width:520px }
+.pay-table th,.pay-table td { border-bottom:1px solid #e7eeee; padding:10px 8px; text-align:left; vertical-align:top }
+.pay-table th { color:#647878; font-weight:500; white-space:nowrap }
+.pay-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:20px }
+.pay-actions .cl-button { border:0; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; text-decoration:none }
+.pay-actions .cl-button.secondary { background:#fff; color:#00796e; border:1px solid #cfdfdb }
+.pay-actions .cl-button:disabled { opacity:.55; cursor:not-allowed }
+.pay-hint { color:#647878; font-size:13px; line-height:1.6 }
+.pay-error { background:#fdecef; color:#a32339; border-radius:10px; padding:10px 14px; font-size:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+.pay-retry { color:#a32339; font-weight:650; text-decoration:underline; cursor:pointer; background:none; border:0; padding:0; font:inherit }
+.pay-skeleton { color:#647878; text-align:center; padding:40px 16px }
+.pay-notice { border-color:#f1d9a7; background:#fffaf0 }
+.pay-notice h3 { font-size:16px; color:#865111; margin-bottom:6px }
+.pay-notice p { font-size:13px; color:#7a5a22; margin-bottom:12px; overflow-wrap:anywhere }
+.pay-block h3 { font-size:16px; margin-bottom:12px }
+.pay-block .pay-meta { margin-top:0 }
+@media(max-width:540px) {
+  .pay-card { padding:16px }
+  .pay-meta { grid-template-columns:84px minmax(0,1fr) }
+  .pay-actions .cl-button { width:100% }
+}
