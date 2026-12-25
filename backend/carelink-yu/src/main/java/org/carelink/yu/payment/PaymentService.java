@@ -181,7 +181,7 @@ public class PaymentService {
         var order = orderByNo(payOrderNo);
         boolean pendingRegistration = REGISTRATION.equals(order.getBizType()) && PENDING.equals(order.getStatus());
         var port = pendingRegistration ? registrationPort.getIfAvailable() : null;
-        if (pendingRegistration && port == null) throw new BusinessException(ErrorCode.UNAVAILABLE);
+        if (pendingRegistration && port == null) throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
         if (port != null) port.assertRegistrationPayable(order.getBizOrderNo());
         var view = doPayMock(order, actor);
         if (port != null) port.confirmPayment(order.getBizOrderNo(), order.getPayOrderNo(), view.paidAmount(), view.paidAt());

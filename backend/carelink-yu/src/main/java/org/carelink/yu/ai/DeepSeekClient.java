@@ -51,14 +51,19 @@ public class DeepSeekClient {
     }
 
     public JsonNode structured(String system,JsonNode input) {
+        JsonNode response;
         try {
-            var response=request(system,List.of(new Message("user",json.writeValueAsString(input))),false)
+            response=request(system,List.of(new Message("user",input.toString())),false)
                     .retrieve().body(JsonNode.class);
-            if (response==null || !"stop".equals(response.at("/choices/0/finish_reason").asText()))
-                throw new IOException();
+        } catch (RuntimeException e) { throw new BusinessException(ErrorCode.AI_UNAVAILABLE); }
+        if (response==null) throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
+        var content=response.at("/choices/0/message/content");
+        if (!"stop".equals(response.at("/choices/0/finish_reason").asText()) || !content.isTextual())
+            throw new BusinessException(ErrorCode.AI_OUTPUT_INVALID);
+        try {
             return json.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                    .readTree(response.at("/choices/0/message/content").asText());
-        } catch (Exception e) { throw new BusinessException(ErrorCode.AI_UNAVAILABLE); }
+                    .readTree(content.textValue());
+        } catch (IOException e) { throw new BusinessException(ErrorCode.AI_OUTPUT_INVALID); }
     }
 
     public void stream(String system,List<Message> history,Consumer<String> delta) {

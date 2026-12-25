@@ -64,7 +64,14 @@ class YuWorkspaceTest {
                     e.getResponseHeaders().set("Content-Type","application/json");
                     String content;
                     if (input.contains("offline")) { e.sendResponseHeaders(503,-1); return; }
-                    if (prompt.contains("deptId")) {
+                    if (input.contains("bad-json")) content="{";
+                    else if (prompt.contains("missingFields") && prompt.contains("results"))
+                        content="{\"diagnosisAdvice\":\"待核对\",\"evidence\":\"演示项\",\"missingFields\":[]}";
+                    else if (prompt.contains("aiSuggestion")) {
+                        String suggestion=input.contains("bad-enum")?"OK":input.contains("force-pass")?"PASS":"UNCHECKED";
+                        content=JSON.writeValueAsString(Map.of("aiSuggestion",suggestion,"warnings",List.of(),
+                            "aiRemark","字".repeat(input.contains("long-note")?1001:1000)));
+                    } else if (prompt.contains("deptId")) {
                         content="""
                             {"departments":[{"deptId":"K1","rank":1,"reason":"演示"}],
                              "doctors":[{"deptId":"K1","doctorId":"D1","rank":1,"reason":"演示"}]}
@@ -157,12 +164,42 @@ class YuWorkspaceTest {
     }
 
     @Test void aiScopes() throws Exception {
-        var body=Map.of("requestId","r1","sceneCode","ASSIGN","schemaVersion","1","input",Map.of("candidates",List.of("E1")));
+        var body=Map.of("requestId","r1","sceneCode","ASSIGN","schemaVersion","1","input",Map.of("candidates",List.of(Map.of("equipmentRef","E1","load",0))));
         String path="/internal/v1/ai/structured";
         mvc.perform(post(path).header("X-Service-Token",SHEN).contentType("application/json").content(JSON.writeValueAsBytes(body)))
                 .andExpect(status().isForbidden());
         assertThat(data(post(path).header("X-Service-Token",LI).contentType("application/json")
                 .content(JSON.writeValueAsBytes(body))).at("/output/equipmentRef").asText()).isEqualTo("E1");
+    }
+
+    private ResultActions liRequest(String scene,Map<String,?> input) throws Exception {
+        var body=Map.of("requestId","li-test","sceneCode",scene,"schemaVersion","1","input",input);
+        return mvc.perform(post("/internal/v1/ai/structured").header("X-Service-Token",LI)
+                .contentType("application/json").content(JSON.writeValueAsBytes(body)));
+    }
+
+    @Test void liRequiredRows() throws Exception {
+        for (var rows:List.of(List.of(),List.of("E1"),List.of(Map.of("equipmentRef"," "))))
+            liRequest("ASSIGN",Map.of("candidates",rows)).andExpect(status().isBadRequest());
+        liRequest("DIAGNOSIS",Map.of("results",List.of(Map.of("name","A","value","1"),Map.of("name","B"))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(400));
+        liRequest("PHARMACY_REVIEW",Map.of("items",List.of(Map.of("drugName",12))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test void liOutputContract() throws Exception {
+        liRequest("DIAGNOSIS",Map.of("results",List.of(Map.of("name","演示项","value","1"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.output.evidence").value("演示项"))
+                .andExpect(jsonPath("$.data.promptVersion").value("diagnosis-v2"));
+        liRequest("PHARMACY_REVIEW",Map.of("items",List.of(Map.of("drugName","demo"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.output.aiSuggestion").value("UNCHECKED"));
+        for (String marker:List.of("bad-enum","long-note","bad-json","force-pass"))
+            liRequest("PHARMACY_REVIEW",Map.of("items",List.of(Map.of("drugName",marker))))
+                    .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value(46001));
+        liRequest("ASSIGN",Map.of("candidates",List.of(Map.of("equipmentRef","E2"))))
+                .andExpect(status().isUnprocessableEntity());
+        liRequest("ASSIGN",Map.of("candidates",List.of(Map.of("equipmentRef","offline"))))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value(41008));
     }
 
     String openSession(String token) throws Exception {

@@ -2,9 +2,11 @@ package org.carelink.yu.schedule;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.carelink.yu.ai.DeepSeekClient;
 import org.carelink.yu.schedule.support.AbstractDbIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 
@@ -13,6 +15,9 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -31,6 +36,9 @@ class OpsRuleGenerateImportBatch3To5Test extends AbstractDbIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @MockBean
+    private DeepSeekClient deepSeek;
 
     @Test
     void batch3OpsSlotStopSuspendAndWeekCancel() throws Exception {
@@ -109,6 +117,20 @@ class OpsRuleGenerateImportBatch3To5Test extends AbstractDbIntegrationTest {
 
     @Test
     void batch4RulesAiParseAndSmartGeneration() throws Exception {
+        // 仅模拟模型返回，仍经过公共 AI 结构校验、排班代号反查和智能生成。
+        when(deepSeek.model()).thenReturn("schedule-test");
+        when(deepSeek.structured(anyString(), any(JsonNode.class))).thenReturn(objectMapper.readTree("""
+                {
+                  "schemaVersion": "1",
+                  "requirements": [
+                    {"date":"2027-02-22","shiftPeriodId":"B1","doctorCount":1,"roomIds":["R1"],"eligibleDoctorIds":["D1"]},
+                    {"date":"2027-02-23","shiftPeriodId":"B1","doctorCount":1,"roomIds":["R1"],"eligibleDoctorIds":["D1"]}
+                  ],
+                  "fixedAssignments": [],
+                  "doctorConstraints": [],
+                  "generationDefaults": {"maxShiftsPerWeek":5}
+                }
+                """));
         // S011 新增规则 -> S009/S010 查询 -> S012 修改原文 -> S014 AI 解析
         String ruleResp = mockMvc.perform(post("/api/v1/scheduling/rules")
                         .with(asAdmin())
@@ -143,7 +165,8 @@ class OpsRuleGenerateImportBatch3To5Test extends AbstractDbIntegrationTest {
                         .header("Idempotency-Key", "parse-" + UUID.randomUUID()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.parseStatus").value("SUCCESS"))
-                .andExpect(jsonPath("$.data.parsedRule.requirements").isArray());
+                .andExpect(jsonPath("$.data.parsedRule.requirements.length()").value(2))
+                .andExpect(jsonPath("$.data.parsedRule.generationDefaults.maxShiftsPerWeek").value(5));
 
         // S017 建周计划 -> S021 智能生成 -> S031 查任务
         String planResp = mockMvc.perform(post("/api/v1/scheduling/week-plans")
