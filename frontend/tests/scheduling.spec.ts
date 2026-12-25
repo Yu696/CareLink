@@ -173,9 +173,12 @@ test('发布后患者端 R009 可查到同一医生、时段与费用', async ({
   await expect(page.getByRole('heading', { name: '周排班', level: 1 })).toBeVisible()
   await expect(page.locator('.sch-weeklabel')).toContainText(weekCode)
 
+  // 等待周计划加载完成（骨架屏结束）后再判断是否需要新建草稿
+  const createPlan = page.getByRole('button', { name: '新建周计划' })
+  await expect(createPlan.or(page.locator('.sch-calendar'))).toBeVisible()
   // 目标周没有进行中的计划时先新建草稿
-  if (await page.getByRole('button', { name: '新建周计划' }).count()) {
-    await page.getByRole('button', { name: '新建周计划' }).first().click()
+  if (await createPlan.count()) {
+    await createPlan.first().click()
     await page.locator('.sch-modal-panel').getByRole('button', { name: '新建草稿' }).click()
   }
   await expect(page.locator('.sch-calendar')).toBeVisible()
