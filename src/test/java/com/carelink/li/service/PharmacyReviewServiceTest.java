@@ -125,13 +125,12 @@ class PharmacyReviewServiceTest {
         assertThat(aiRequest.sceneCode()).isEqualTo("PHARMACY_REVIEW");
         assertThat(aiRequest.schemaVersion()).isEqualTo("1");
         assertThat(aiRequest.requestId()).isNotBlank();
-        assertThat(aiRequest.input().prescriptionNo()).isEqualTo(NO);
-        assertThat(aiRequest.input().diagnosis()).isEqualTo("急性咽炎");
+        assertThat(aiRequest.input().diagnoses()).containsExactly("急性咽炎");
         assertThat(aiRequest.input().items()).hasSize(2);
-        assertThat(aiRequest.input().allergyStatus()).isEqualTo("NONE_KNOWN");
-        assertThat(aiRequest.input().items().get(0).prescriptionItemId()).isEqualTo("701");
-        assertThat(aiRequest.input().items().get(0).drugId()).isEqualTo("5");
-        assertThat(aiRequest.input().items().get(0).drugNumber()).isEqualByComparingTo("1");
+        assertThat(aiRequest.input().allergyStatus()).isEqualTo("无已知过敏");
+        assertThat(aiRequest.input().items().get(0).drugName()).isEqualTo("阿莫西林胶囊");
+        assertThat(aiRequest.input().items().get(0).dose()).isEqualTo("每次1粒，每日3次");
+        assertThat(aiRequest.input().interactions()).isEmpty();
 
         ArgumentCaptor<PharmacyReview> reviewCaptor = ArgumentCaptor.forClass(PharmacyReview.class);
         verify(reviewMapper).insert(reviewCaptor.capture());

@@ -1,24 +1,43 @@
 package com.carelink.li.config;
 
+import com.carelink.li.client.HttpAiStructuredAdapter;
+import com.carelink.li.client.HttpAllergyQueryAdapter;
+import com.carelink.li.client.HttpEmrSummaryAdapter;
+import com.carelink.li.client.HttpExamExecutionWritebackAdapter;
+import com.carelink.li.client.HttpPharmacyReviewAiAdapter;
 import com.carelink.li.common.BizException;
 import com.carelink.li.common.ErrorCode;
-import com.carelink.li.port.PharmacyCheckInPort;
+import com.carelink.li.port.AiStructuredPort;
 import com.carelink.li.port.AllergyQueryPort;
+import com.carelink.li.port.EmrSummaryPort;
+import com.carelink.li.port.ExamExecutionWritebackPort;
 import com.carelink.li.port.PaymentPort;
+import com.carelink.li.port.PharmacyCheckInPort;
 import com.carelink.li.port.PharmacyReviewAiPort;
 import com.carelink.li.port.PrescriptionQueryPort;
 import com.carelink.li.port.PrescriptionWritebackPort;
 import com.carelink.li.port.StaffDirectoryPort;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 跨组端口默认实现：联调地址、服务身份和鉴权方式尚未由组长/刘天明提供，因此不猜测 URL 或凭证，
- * 默认只返回「外部依赖尚未配置」（HTTP 503），不伪造成功。测试用 @MockBean 替换，后续真实 HTTP
- * 适配器在同一端口下接入。
+ * 跨组端口：基地址和 token 配齐后走 HTTP；否则返回「尚未配置」（HTTP 503），不伪造成功。
  */
 @Configuration
+@EnableConfigurationProperties(CareLinkClientProperties.class)
 public class ExternalPortConfiguration {
+
+    @Bean
+    public AiStructuredPort aiStructuredPort(CareLinkClientProperties properties, ObjectMapper objectMapper) {
+        if (properties.getAi().configured()) {
+            return new HttpAiStructuredAdapter(properties, objectMapper);
+        }
+        return (requestId, sceneCode, input) -> {
+            throw new BizException(ErrorCode.UNAVAILABLE, "余组 AI-002 适配器尚未配置");
+        };
+    }
 
     @Bean
     public PharmacyCheckInPort pharmacyCheckInPort() {
@@ -49,14 +68,42 @@ public class ExternalPortConfiguration {
     }
 
     @Bean
-    public AllergyQueryPort allergyQueryPort() {
+    public AllergyQueryPort allergyQueryPort(CareLinkClientProperties properties, ObjectMapper objectMapper) {
+        if (properties.getShen().configured()) {
+            return new HttpAllergyQueryAdapter(properties, objectMapper);
+        }
         return (patientId, registrationId, purpose) -> {
             throw new BizException(ErrorCode.UNAVAILABLE, "沈组 SH-EMR-01 过敏史查询适配器尚未配置");
         };
     }
 
     @Bean
-    public PharmacyReviewAiPort pharmacyReviewAiPort() {
+    public EmrSummaryPort emrSummaryPort(CareLinkClientProperties properties, ObjectMapper objectMapper) {
+        if (properties.getShen().configured()) {
+            return new HttpEmrSummaryAdapter(properties, objectMapper);
+        }
+        return registrationId -> {
+            throw new BizException(ErrorCode.UNAVAILABLE, "沈组 SH-EMR-02 病历摘要查询适配器尚未配置");
+        };
+    }
+
+    @Bean
+    public ExamExecutionWritebackPort examExecutionWritebackPort(CareLinkClientProperties properties,
+                                                                ObjectMapper objectMapper) {
+        if (properties.getShen().configured()) {
+            return new HttpExamExecutionWritebackAdapter(properties, objectMapper);
+        }
+        return (examRequestId, payload, idempotencyKey) -> {
+            throw new BizException(ErrorCode.UNAVAILABLE, "沈组 SH-EXAM-05 检查执行回写适配器尚未配置");
+        };
+    }
+
+    @Bean
+    public PharmacyReviewAiPort pharmacyReviewAiPort(AiStructuredPort aiStructuredPort, ObjectMapper objectMapper,
+                                                     CareLinkClientProperties properties) {
+        if (properties.getAi().configured()) {
+            return new HttpPharmacyReviewAiAdapter(aiStructuredPort, objectMapper);
+        }
         return request -> {
             throw new BizException(ErrorCode.UNAVAILABLE, "余组 AI-002 PHARMACY_REVIEW 审方适配器尚未配置");
         };
