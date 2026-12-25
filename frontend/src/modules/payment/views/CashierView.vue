@@ -5,7 +5,7 @@ import { ElMessage } from 'element-plus'
 import { request } from '../../../api'
 import { paymentApi } from '../api'
 import {
-  bizTypeLabels, itemTypeLabels, paymentStatusLabels, registrationStatusLabels,
+  bizTypeLabels, bizTypeOptions, itemTypeLabels, paymentStatusLabels, registrationStatusLabels,
   transactionStatusLabels, type Payment, type RegistrationPaymentState,
 } from '../types'
 import '../payment.css'
@@ -27,6 +27,11 @@ const error = ref('')
 const registrationPending = ref(false)
 const registrationMessage = ref('')
 const checkingRegistration = ref(false)
+const showLookup = ref(false)
+const lookupBizType = ref('REGISTRATION')
+const lookupBizOrderNo = ref('')
+const lookupBusy = ref(false)
+const lookupError = ref('')
 
 const statusClass = computed(() => {
   const status = payment.value?.status
@@ -107,6 +112,30 @@ async function pay() {
   }
 }
 
+async function lookupByBiz() {
+  if (lookupBusy.value) return
+  lookupError.value = ''
+  if (!lookupBizOrderNo.value) {
+    lookupError.value = '请输入业务单号'
+    return
+  }
+  lookupBusy.value = true
+  try {
+    const found = await paymentApi.findByBiz(lookupBizType.value, lookupBizOrderNo.value)
+    showLookup.value = false
+    lookupBizOrderNo.value = ''
+    if (found.payOrderNo !== payOrderNo.value) {
+      await router.push('/pay/' + encodeURIComponent(found.payOrderNo))
+    } else {
+      await loadPayment()
+    }
+  } catch (e) {
+    lookupError.value = (e as Error).message
+  } finally {
+    lookupBusy.value = false
+  }
+}
+
 watch(payOrderNo, () => { void loadPayment() })
 onMounted(loadPayment)
 </script>
@@ -126,7 +155,9 @@ onMounted(loadPayment)
       <button type="button" class="pay-retry" :disabled="loading" @click="loadPayment">重新查询</button>
     </div>
 
-    <div v-if="loading && !payment" class="cl-card pay-skeleton" aria-live="polite">正在查询缴费单…</div>
+    <div v-if="loading && !payment" class="cl-card pay-skeleton" role="status" aria-label="正在查询缴费单">
+      <span></span><span></span><span></span>
+    </div>
 
     <template v-else-if="payment">
       <section class="cl-card pay-card">
@@ -169,7 +200,7 @@ onMounted(loadPayment)
         <div class="pay-actions">
           <template v-if="payment.status === 'PENDING_PAYMENT'">
             <button type="button" class="cl-button" :disabled="paying" @click="pay">
-              {{ paying ? '支付处理中…' : '模拟支付 ' + money(payment.amount) }}
+              {{ paying ? '支付处理中…' : '确认模拟支付 ' + money(payment.amount) }}
             </button>
             <span class="pay-hint">仅实训环境开启模拟支付，支付结果以服务端为准。</span>
           </template>
@@ -215,5 +246,22 @@ onMounted(loadPayment)
     </template>
 
     <div v-else-if="!error" class="cl-card blank">未查询到缴费单</div>
+
+    <div v-if="!showLookup" class="pay-lookup-toggle-wrap">
+      <button type="button" class="pay-lookup-toggle" @click="showLookup = true">没有缴费单号？按业务单号找回</button>
+    </div>
+    <section v-else class="cl-card pay-lookup">
+      <h3>按业务单号找回缴费单</h3>
+      <p class="pay-hint">只有业务单号（挂号单号、住院批次号、检查单号或处方号）时，可按业务类型找回本人缴费单。</p>
+      <form class="pay-lookup-form" novalidate @submit.prevent="lookupByBiz">
+        <select v-model="lookupBizType" aria-label="业务类型">
+          <option v-for="item in bizTypeOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+        </select>
+        <input v-model.trim="lookupBizOrderNo" aria-label="业务单号" placeholder="请输入业务单号" required>
+        <button class="cl-button" :disabled="lookupBusy">{{ lookupBusy ? '查找中…' : '找回' }}</button>
+      </form>
+      <p v-if="lookupError" class="error" role="alert">{{ lookupError }}</p>
+      <button type="button" class="pay-lookup-close" @click="showLookup = false">收起</button>
+    </section>
   </section>
 </template>

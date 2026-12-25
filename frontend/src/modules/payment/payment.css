@@ -26,7 +26,21 @@
 .pay-hint { color:#647878; font-size:13px; line-height:1.6 }
 .pay-error { background:#fdecef; color:#a32339; border-radius:10px; padding:10px 14px; font-size:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
 .pay-retry { color:#a32339; font-weight:650; text-decoration:underline; cursor:pointer; background:none; border:0; padding:0; font:inherit }
-.pay-skeleton { color:#647878; text-align:center; padding:40px 16px }
+.pay-skeleton { display:grid; gap:10px; padding:24px }
+.pay-skeleton span { height:42px; border-radius:10px; background:linear-gradient(90deg,#eef4f3 25%,#f7fbfa 37%,#eef4f3 63%); background-size:400% 100%; animation:pay-shimmer 1.4s ease infinite }
+@keyframes pay-shimmer { 0% { background-position:100% 0 } 100% { background-position:0 0 } }
+.pay-lookup-toggle-wrap { text-align:center }
+.pay-lookup-toggle { color:#00796e; font-size:14px; font-weight:600; background:none; border:0; cursor:pointer; padding:6px 8px }
+.pay-lookup-toggle:hover { text-decoration:underline }
+.pay-lookup h3 { font-size:16px; margin-bottom:6px }
+.pay-lookup-form { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:12px }
+.pay-lookup-form select,.pay-lookup-form input { border:1px solid #cfdfdb; border-radius:8px; padding:10px 12px; font:inherit; background:#fff; color:inherit; min-width:0 }
+.pay-lookup-form select { flex:0 1 150px }
+.pay-lookup-form input { flex:1 1 220px }
+.pay-lookup-form .cl-button { border:0; cursor:pointer; display:inline-flex; align-items:center; justify-content:center }
+.pay-lookup-form .cl-button:disabled { opacity:.55; cursor:not-allowed }
+.pay-lookup-close { margin-top:10px; color:#647878; font-size:13px; background:none; border:0; cursor:pointer; padding:0 }
+.pay-lookup-close:hover { text-decoration:underline }
 .pay-notice { border-color:#f1d9a7; background:#fffaf0 }
 .pay-notice h3 { font-size:16px; color:#865111; margin-bottom:6px }
 .pay-notice p { font-size:13px; color:#7a5a22; margin-bottom:12px; overflow-wrap:anywhere }
@@ -36,4 +50,5 @@
   .pay-card { padding:16px }
   .pay-meta { grid-template-columns:84px minmax(0,1fr) }
   .pay-actions .cl-button { width:100% }
+  .pay-lookup-form select,.pay-lookup-form input,.pay-lookup-form .cl-button { flex:1 1 100%; width:100% }
 }

@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 
+interface CreatedOrder {
+  registrationId: string
+  payOrderNo: string
+  orderNo: string
+}
+
 async function login(page: Page, username: string, password: string) {
   await page.goto('/login')
   await page.locator('#username').fill(username)
@@ -9,10 +15,9 @@ async function login(page: Page, username: string, password: string) {
   await expect(page.locator('.cl-shell')).toBeVisible()
 }
 
-test('挂号订单进入收银台、模拟支付后回挂号详情并展示结果，刷新可恢复', async ({ page }) => {
+/** 新建本人就诊人并完成普通挂号下单，返回挂号单与缴费单号。 */
+async function createRegistrationOrder(page: Page): Promise<CreatedOrder> {
   const name = '缴费测试' + randomUUID().slice(0, 4)
-  await login(page, 'demo_patient', process.env.CARELINK_DEMO_PASSWORD!)
-  // 使用新建的本人就诊人，避免与其他用例复用演示就诊人导致同一时段重复预约
   await page.goto('/patients')
   await expect(page.getByRole('heading', { name: '就诊人管理' })).toBeVisible()
   await page.getByRole('button', { name: '新增本人 / 代办建档' }).click()
@@ -44,6 +49,13 @@ test('挂号订单进入收银台、模拟支付后回挂号详情并展示结�
   const order = (await response.json()).data
   expect(order.registrationId).toBeTruthy()
   expect(order.payOrderNo).toBeTruthy()
+  return order as CreatedOrder
+}
+
+test('挂号订单进入收银台、模拟支付后回挂号详情并展示结果，刷新可恢复（桌面 1440px）', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await login(page, 'demo_patient', process.env.CARELINK_DEMO_PASSWORD!)
+  const order = await createRegistrationOrder(page)
 
   // 从挂号详情点击“去缴费”进入收银台
   await page.goto('/orders/' + order.registrationId)
@@ -53,7 +65,7 @@ test('挂号订单进入收银台、模拟支付后回挂号详情并展示结�
   await expect(page.getByRole('heading', { name: '收银台' })).toBeVisible()
   await expect(page.locator('.pay-amount')).toHaveText('¥10.00')
   await expect(page.locator('.pay-tag')).toHaveText('待缴费')
-  const payButton = page.getByRole('button', { name: /模拟支付/ })
+  const payButton = page.getByRole('button', { name: '确认模拟支付 ¥10.00' })
   await expect(payButton).toBeVisible()
 
   const payResponse = page.waitForResponse(r =>
@@ -74,6 +86,68 @@ test('挂号订单进入收银台、模拟支付后回挂号详情并展示结�
   await expect(page.getByRole('button', { name: /模拟支付/ })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '支付流水' })).toBeVisible()
   await expect(page.getByRole('link', { name: '返回首页' })).toBeVisible()
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(1)
+})
+
+test('没有缴费单号时可按业务单号找回缴费单（OP-10）', async ({ page }) => {
+  await login(page, 'demo_patient', process.env.CARELINK_DEMO_PASSWORD!)
+  const order = await createRegistrationOrder(page)
+  await page.goto('/pay/PAY-NOT-EXIST')
+  await expect(page.getByRole('heading', { name: '收银台' })).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('缴费单不存在')
+
+  await page.getByRole('button', { name: '没有缴费单号？按业务单号找回' }).click()
+  await expect(page.getByRole('heading', { name: '按业务单号找回缴费单' })).toBeVisible()
+  await page.getByRole('button', { name: '找回', exact: true }).click()
+  await expect(page.getByText('请输入业务单号')).toBeVisible()
+  await page.getByLabel('业务类型').selectOption('REGISTRATION')
+  await page.getByLabel('业务单号').fill(order.orderNo)
+  await page.getByRole('button', { name: '找回', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp('/pay/' + order.payOrderNo + '$'))
+  await expect(page.getByRole('heading', { name: '收银台' })).toBeVisible()
+  await expect(page.locator('.pay-tag')).toHaveText('待缴费')
+  await expect(page.getByRole('button', { name: /确认模拟支付/ })).toBeVisible()
+})
+
+test('挂号支付后退号，收银台只读展示退款结果', async ({ page }) => {
+  page.on('dialog', d => void d.accept())
+  await login(page, 'demo_patient', process.env.CARELINK_DEMO_PASSWORD!)
+  const order = await createRegistrationOrder(page)
+  await page.goto('/pay/' + order.payOrderNo + '?registrationId=' + order.registrationId)
+  await page.getByRole('button', { name: /确认模拟支付/ }).click()
+  await expect(page).toHaveURL(new RegExp('/orders/' + order.registrationId + '$'))
+  await expect(page.getByRole('heading', { name: '挂号详情' })).toBeVisible()
+  await page.getByRole('button', { name: '退号' }).click()
+  await expect(page.getByText('已取消').first()).toBeVisible()
+
+  await page.goto('/pay/' + order.payOrderNo)
+  await expect(page.locator('.pay-tag')).toHaveText('已退款')
+  await expect(page.getByRole('heading', { name: '退款信息' })).toBeVisible()
+  await expect(page.locator('.pay-meta dd', { hasText: 'REF' })).toBeVisible()
+  await expect(page.getByText('缴费单已全额退款，退款结果以原缴费单为准。')).toBeVisible()
+  await expect(page.getByRole('button', { name: /模拟支付/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /退款|撤单/ })).toHaveCount(0)
+})
+
+test('支付请求网络中断时不标记成功，可手动重新查询并再次支付', async ({ page }) => {
+  await login(page, 'demo_patient', process.env.CARELINK_DEMO_PASSWORD!)
+  const order = await createRegistrationOrder(page)
+  await page.goto('/pay/' + order.payOrderNo + '?registrationId=' + order.registrationId)
+  const pattern = '**/api/v1/pay/orders/*/pay'
+  await page.route(pattern, route => route.abort())
+  await page.getByRole('button', { name: /确认模拟支付/ }).click()
+  await expect(page.getByRole('alert')).toContainText('暂时无法连接服务')
+  await expect(page.locator('.pay-tag')).toHaveText('待缴费')
+  await expect(page.getByRole('heading', { name: '支付流水' })).toHaveCount(0)
+  await page.unroute(pattern)
+
+  await page.getByRole('button', { name: '重新查询' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.locator('.pay-tag')).toHaveText('待缴费')
+  await page.getByRole('button', { name: /确认模拟支付/ }).click()
+  await expect(page).toHaveURL(new RegExp('/orders/' + order.registrationId + '$'))
+  await expect(page.getByRole('heading', { name: '挂号详情' })).toBeVisible()
 })
 
 test('收银台查询不存在的缴费单给出提示并可重新查询', async ({ page }) => {

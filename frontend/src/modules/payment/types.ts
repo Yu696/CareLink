@@ -53,6 +53,13 @@ export const bizTypeLabels: Record<string, string> = {
   PRESCRIPTION: '处方药费',
 }
 
+export const bizTypeOptions = [
+  { value: 'REGISTRATION', label: '挂号费' },
+  { value: 'INPATIENT_SETTLEMENT', label: '住院结算' },
+  { value: 'EXAM_ORDER', label: '检查检验' },
+  { value: 'PRESCRIPTION', label: '处方药费' },
+]
+
 export const paymentStatusLabels: Record<string, string> = {
   PENDING_PAYMENT: '待缴费',
   PAID: '已支付',
