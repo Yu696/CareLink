@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>检查检验工作站 · CareLink</title>
+<link rel="stylesheet" href="station.css">
+<header><div class="row wrap"><strong><i>✚</i> CareLink</strong><span>医生端</span>
+<a href="../equipment/index.html">仪器管理 ↗</a><button id="exit" hidden>断开连接</button></div></header>
+<main class="wrap">
+<div class="row"><h1>检查检验工作站</h1><span id="status" role="status">尚未连接</span></div>
+<section id="login">
+<div class="intro">
+<svg viewBox="0 0 300 110" aria-hidden="true"><circle cx="150" cy="55" r="48"/><circle cx="150" cy="55" r="34"/><path d="M5 55h84l10-14 16 33 23-60 22 80 17-49 11 20 9-10h98"/></svg>
+<h2>值班医生入口</h2>
+<p>查看候检队列，完成叫号、检查执行和报告提交。</p>
+</div>
+<form id="access" autocomplete="off">
+<label>医生 ID<input id="doctor" required inputmode="numeric" pattern="[1-9][0-9]{0,18}" placeholder="值班医生编号"></label>
+<label>医生访问令牌<input id="token" type="password" autocomplete="off" required placeholder="使用已登录医生的访问令牌"></label>
+<button class="primary">连接工作站</button>
+<small>仅在当前页面使用，刷新或断开后清除。</small>
+</form></section>
+<p id="error" role="alert"></p>
+<div id="desk" hidden>
+<div class="row toolbar"><h2 id="identity"></h2><button id="refresh">刷新</button><button class="primary" id="receive">＋ 接收分项</button></div>
+<section id="notice" aria-live="polite" hidden></section>
+<div id="retries" class="row" aria-live="polite"></div>
+<div class="layout">
+<section><h2>值班仪器</h2><div id="machines"></div></section>
+<section>
+<div class="row"><h2 id="selected"></h2><button class="primary" id="call">叫下一位</button></div>
+<div id="events" class="row"></div>
+<h3>当前检查</h3><div id="current"></div>
+<nav class="row" aria-label="任务视图">
+<button data-view="WAITING">候检队列</button><button data-view="HISTORY">执行历史</button><button data-view="PENDING">科室待撤销</button>
+</nav>
+<div id="tasks"></div>
+<div class="row" id="pages"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div>
+</section></div></div></main>
+<dialog id="modal" aria-labelledby="heading">
+<div class="row"><h2 id="heading"></h2><button id="close" aria-label="关闭">×</button></div>
+<form id="arrival" hidden>
+<label>操作<select id="mode">
+<option value="arrival">核验签到并入队分诊</option>
+<option value="enqueue">仅核验签到并入队</option>
+<option value="assign">为已入队分项分诊</option>
+</select></label>
+<label id="regLabel">挂号 ID<input id="reg" inputmode="numeric" pattern="[1-9][0-9]{0,18}" required></label>
+<label>检查分项 ID<input id="request" inputmode="numeric" pattern="[1-9][0-9]{0,18}" required></label>
+<small>请先在患者端完成缴费和分项签到。</small>
+<button class="primary">确认接收</button>
+</form>
+<form id="report" hidden>
+<p id="subject"></p>
+<label>检查或检验结果<textarea id="result" rows="6" required></textarea></label>
+<label>报告附件<input id="file" type="file" required></label>
+<small id="fileStatus">提交时先上传附件，再保存结果。提交后不可覆盖。</small>
+<button class="primary">上传并提交结果</button>
+</form>
+<p id="modalError" role="alert"></p>
+</dialog>
+<script type="module" src="station.js"></script>
+</html>
