@@ -73,14 +73,22 @@ class YuWorkspaceTest {
                             "aiRemark","字".repeat(input.contains("long-note")?1001:1000)));
                     } else if (prompt.contains("deptId")) {
                         content="""
-                            {"departments":[{"deptId":"K1","rank":1,"reason":"演示"}],
+                            {"directionIds":[],"departments":[{"deptId":"K1","rank":1,"reason":"演示"}],
                              "doctors":[{"deptId":"K1","doctorId":"D1","rank":1,"reason":"演示"}]}
                             """;
                         if (input.contains("invalid-dept")) content=content.replace("K1","K99");
+                        if (input.contains("R8101")) content=content.replace("[]","[\"R8101\"]");
+                        if (input.contains("bad-ref")) content=content.replace("[]","[\"R9999\"]");
                     } else if (prompt.contains("equipmentRef")) content="{\"equipmentRef\":\"E1\",\"reason\":\"空闲\"}";
+                    else if (input.contains("evidence-test") && input.contains("突发剧烈腹痛")) content="""
+                        {"riskLevel":"URGENT","riskReasonCode":"PERSISTENCE","evidenceRefs":["E1","虚构症状","E99","E1"],
+                         "missingInformation":["SEVERITY","DURATION","INVALID"],"followUp":"DURATION"}
+                        """;
+                    else if (input.contains("emergency-minimal")) content="{\"riskLevel\":\"EMERGENCY\"}";
                     else content="""
-                        {"riskLevel":"%s","symptoms":[{"symptomName":"测试不适","presenceStatus":"PRESENT"}]}
-                        """.formatted(input.contains("urgent-test")?"EMERGENCY":"ROUTINE");
+                        {"riskLevel":"%s","followUp":"%s","symptoms":[{"symptomName":"测试不适","presenceStatus":"PRESENT"}]}
+                        """.formatted(input.contains("urgent-test")?"EMERGENCY":input.contains("unclear-test")?"UNKNOWN":"ROUTINE",
+                                JSON.readTree(input).path("text").asText().endsWith("-ask")?"DURATION":"NONE");
                     body=JSON.writeValueAsString(Map.of("choices",List.of(Map.of("finish_reason","stop",
                             "message",Map.of("content",content)))));
                 }
@@ -212,13 +220,69 @@ class YuWorkspaceTest {
         return T+"/sessions/"+s.get("sessionId").asText();
     }
     String send(String session,String token,String text) throws Exception {
-        var input=Map.of("clientMessageId","m1","content",text);
+        var input=Map.of("clientMessageId",UUID.randomUUID().toString(),"content",text);
         var a=data(json(post(session+"/messages"),token,input));
         assertThat(data(json(post(session+"/messages"),token,input))).isEqualTo(a);
         var async=mvc.perform(get(a.path("streamUrl").asText()).header("Authorization",token))
                 .andExpect(request().asyncStarted()).andReturn();
         async.getAsyncResult(9000);
         return async.getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+    @Test void followUpRequiresRescreening() throws Exception {
+        String token=login("demo_patient"), session=openSession(token);
+        assertThat(send(session,token,"duration-ask")).contains("event:delta","持续多久","event:done");
+        var state=data(get(session+"/symptoms").header("Authorization",token));
+        assertThat(state.at("/risk/nextStep").asText()).isEqualTo("NEED_MORE_INFO");
+        String id=state.at("/items/0/symptomId").asText();
+        mvc.perform(json(post(session+"/symptoms/confirm"),token,Map.of("inputVersion",1,"symptomIds",List.of(id))))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(json(patch(T+"/symptoms/"+id),token,Map.of("inputVersion",1,"duration","一天")))
+                .andExpect(status().isUnprocessableEntity());
+        assertThat(send(session,token,"一天")).contains("event:done");
+        var next=data(get(session+"/symptoms").header("Authorization",token));
+        assertThat(next.at("/risk/actionType").asText()).isEqualTo("CONTINUE");
+        assertThat(next.path("items").size()).isEqualTo(1);
+        assertThat(next.path("inputVersion").asInt()).isEqualTo(2);
+    }
+    @Test void repeatedQuestionsAreBounded() throws Exception {
+        String token=login("demo_patient"), session=openSession(token);
+        for (int i=0;i<3;i++) assertThat(send(session,token,"round-"+i+"-ask")).contains("持续多久");
+        assertThat(send(session,token,"last-ask")).contains("HANDOFF").doesNotContain("持续多久");
+    }
+    @Test void handoffWinsOverQuestionAndFailuresAreDistinct() throws Exception {
+        String token=login("demo_patient"), session=openSession(token);
+        assertThat(send(session,token,"unclear-test-ask")).contains("HANDOFF").doesNotContain("持续多久");
+        mvc.perform(json(post(session+"/symptoms"),token,Map.of("inputVersion",1,"symptomName","演示","presenceStatus","PRESENT")))
+                .andExpect(status().isUnprocessableEntity());
+        assertThat(send(openSession(token),token,"urgent-test-ask")).contains("STOP_ROUTINE");
+        String failed=openSession(token);
+        assertThat(send(failed,token,"offline")).contains("event:error");
+        assertThat(data(get(failed+"/symptoms").header("Authorization",token)).at("/risk/nextStep").asText())
+                .isEqualTo("SERVICE_UNAVAILABLE");
+    }
+    @Test void knowledgeUsesAffirmedSymptomsAndRejectsInventedReferences() throws Exception {
+        String token=login("demo_patient");
+        for (String flag:List.of("PRESENT","DENIED","bad-ref")) {
+            String session=openSession(token);
+            var ids=new ArrayList<String>();
+            int version=0;
+            for (String name:List.of("鼻塞",flag.equals("bad-ref")?flag:"流鼻涕")) {
+                var item=data(json(post(session+"/symptoms"),token,Map.of("inputVersion",version++,
+                        "symptomName",name,"presenceStatus",ids.isEmpty()?"PRESENT":flag.equals("DENIED")?"DENIED":"PRESENT")));
+                ids.add(item.at("/symptom/symptomId").asText());
+                for (int i=0;i<80 && !data(get(session+"/symptoms").header("Authorization",token)).path("risk").isObject();i++)
+                    Thread.sleep(25);
+            }
+            data(json(post(session+"/symptoms/confirm"),token,Map.of("inputVersion",2,"symptomIds",ids)));
+            var created=data(json(post(session+"/results"),token,Map.of("inputVersion",2)).header("Idempotency-Key",UUID.randomUUID().toString()));
+            var result=awaitResult(created.get("resultId").asLong(),token);
+            if (flag.equals("bad-ref")) assertThat(result.path("appointmentEnabled").asBoolean()).isFalse();
+            else {
+                assertThat(result.path("appointmentEnabled").asBoolean()).isTrue();
+                assertThat(result.path("directions").size()).isEqualTo(flag.equals("PRESENT")?1:0);
+                if (flag.equals("PRESENT")) assertThat(result.at("/directions/0/name").asText()).isEqualTo("普通感冒");
+            }
+        }
     }
     @Test void routineAndExpiry() throws Exception {
         String token=login("demo_patient");
@@ -269,6 +333,23 @@ class YuWorkspaceTest {
         data(json(patch(T+"/symptoms/"+symptom),token,Map.of("inputVersion",1,"duration","一天")));
         data(delete(T+"/symptoms/"+symptom).param("inputVersion","2").header("Authorization",token));
         data(post(session+"/close").header("Authorization",token));
+    }
+
+    @Test void urgentEvidenceSurvivesReloadWithoutInventedFacts() throws Exception {
+        String token=login("demo_patient"), session=openSession(token);
+        String text="evidence-test 腹痛，没有胸痛";
+        assertThat(send(session,token,text)).contains("event:risk","STOP_ROUTINE").doesNotContain("event:delta");
+        var risk=data(get(session+"/symptoms").header("Authorization",token)).path("risk");
+        assertThat(risk.path("riskLevel").asText()).isEqualTo("URGENT");
+        assertThat(risk.path("riskReason").asText()).contains("持续时间");
+        assertThat(risk.path("riskEvidence").size()).isEqualTo(1);
+        assertThat(risk.at("/riskEvidence/0").asText()).isEqualTo(text);
+        assertThat(risk.path("missingInformation").size()).isEqualTo(2);
+        assertThat(risk.path("recommendedDepartment").asText()).isEqualTo("急诊科");
+        assertThat(risk.path("allowRoutineRegistration").asBoolean(true)).isFalse();
+        data(post(T+"/risks/"+risk.get("riskRecordId").asText()+"/acknowledge").header("Authorization",token));
+        assertThat(data(get(session+"/symptoms").header("Authorization",token)).at("/risk/riskEvidence")).isEqualTo(risk.get("riskEvidence"));
+        assertThat(send(openSession(token),token,"emergency-minimal")).contains("EMERGENCY","STOP_ROUTINE");
     }
 
     @Test void risksAndFailures() throws Exception {

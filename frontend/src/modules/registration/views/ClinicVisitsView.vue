@@ -97,7 +97,7 @@ onMounted(async () => {
     </div>
 
     <section class="reg-card">
-      <form class="reg-tools" @submit.prevent="search(1)">
+      <form class="reg-filter" @submit.prevent="search(1)">
         <label class="reg-field">就诊日期
           <input v-model="visitDate" class="reg-input" type="date" @change="search(1)">
         </label>
@@ -107,14 +107,19 @@ onMounted(async () => {
             <option v-for="(text, key) in orderStatusLabels" :key="key" :value="key">{{ text }}</option>
           </select>
         </label>
-        <button class="reg-btn" :disabled="loading">查询</button>
+        <div class="reg-filter-actions">
+          <button class="reg-btn primary" :disabled="loading">查询</button>
+        </div>
       </form>
-      <p class="reg-hint">医生仅查看本人出诊记录；管理员可按授权范围操作。</p>
+      <p class="reg-hint reg-filter-hint">医生仅查看本人出诊记录；管理员可按授权范围操作。</p>
     </section>
 
     <p v-if="error" class="reg-error" role="alert">{{ error }}</p>
     <section class="reg-card">
-      <h3>当日预约</h3>
+      <div class="reg-card-head">
+        <h3>当日预约</h3>
+        <span class="reg-muted">共 {{ total }} 条</span>
+      </div>
       <p v-if="loading" class="reg-hint">正在加载门诊列表…</p>
       <div v-else-if="!rows.length" class="reg-empty">当日暂无预约记录</div>
       <div v-else class="reg-table-wrap">
@@ -131,7 +136,7 @@ onMounted(async () => {
               <td><span class="reg-tag">{{ label(orderStatusLabels, row.status) }}</span></td>
               <td>{{ label(payStatusLabels, row.payStatus) }}</td>
               <td>
-                <div class="reg-tools">
+                <div class="reg-tools nowrap">
                   <button v-if="row.status === 'RESERVED'" class="reg-btn primary" :disabled="busy"
                           @click="act(row, 'check-in')">签到</button>
                   <button v-if="row.status === 'CHECKED_IN'" class="reg-btn primary" :disabled="busy"
@@ -149,7 +154,10 @@ onMounted(async () => {
     </section>
 
     <section class="reg-card">
-      <h3>待审核加号申请（{{ waitRows.length }}）</h3>
+      <div class="reg-card-head">
+        <h3>待审核加号申请</h3>
+        <span class="reg-tag warn">{{ waitRows.length }} 条</span>
+      </div>
       <p v-if="!waitRows.length" class="reg-hint">暂无待审核的加号申请。</p>
       <div v-else class="reg-cards" style="margin-top:10px">
         <div v-for="row in waitRows" :key="row.waitlistId" class="reg-item">

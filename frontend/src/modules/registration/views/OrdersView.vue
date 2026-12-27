@@ -71,15 +71,13 @@ onMounted(async () => {
     <div class="reg-page-head">
       <h2>我的挂号</h2>
       <div class="reg-tools">
-      <div class="reg-tools">
         <RouterLink class="reg-btn primary" to="/registration">预约挂号</RouterLink>
         <button class="reg-btn" :disabled="loading || busy" @click="load">刷新</button>
-      </div>
       </div>
     </div>
 
     <section class="reg-card">
-      <form class="reg-tools" @submit.prevent="search(1)">
+      <form class="reg-filter" @submit.prevent="search(1)">
         <label class="reg-field">就诊人
           <select v-model="patientId" class="reg-select">
             <option value="">全部就诊人</option>
@@ -98,7 +96,9 @@ onMounted(async () => {
             <option v-for="(text, key) in payStatusLabels" :key="key" :value="key">{{ text }}</option>
           </select>
         </label>
-        <button class="reg-btn" :disabled="loading">查询</button>
+        <div class="reg-filter-actions">
+          <button class="reg-btn primary" :disabled="loading">查询</button>
+        </div>
       </form>
     </section>
 

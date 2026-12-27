@@ -247,6 +247,8 @@ INSERT INTO department(id,department_code,department_name,status) VALUES (201,'D
 INSERT INTO doctor(id,user_id,employee_no,gender,title,status) VALUES(3001,1003,'TEST-01','FEMALE','主治医师','ACTIVE');
 INSERT INTO doctor_department(id,doctor_id,department_id,is_primary,outpatient_enabled,status)
 VALUES(3101,3001,201,1,1,'ENABLED');
+UPDATE department SET service_scope='呼吸、消化及常见内科不适的初步评估' WHERE id=201;
+UPDATE doctor SET specialty='呼吸与消化系统常见不适' WHERE id=3001;
 CREATE TABLE notification (
     id BIGINT PRIMARY KEY, create_time TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP, user_id BIGINT NOT NULL, title VARCHAR(100) NOT NULL,

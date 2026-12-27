@@ -17,7 +17,14 @@ import static org.carelink.yu.triage.TriageStore.*;
 class TriageMessages {
     private final TriageStore store;
     private final TriageInputs inputs;
+    private final TriageKnowledge knowledge;
     private final AiService ai;
+    private static final Map<String,String> QUESTIONS=Map.of(
+            "DURATION","这种不适从什么时候开始，持续多久了？",
+            "LOCATION","最明显的不适具体在哪个部位？",
+            "SEVERITY","目前的不适程度如何，是否影响日常活动？",
+            "ASSOCIATED","还有哪些同时出现的不适？如果没有，请回复“没有”。");
+    private static final int MAX_QUESTIONS=3;
     record Send(String clientMessageId,String content) {}
     record Accepted(Long sessionId,Long userMessageId,Long assistantMessageId,String status,int inputVersion,String streamUrl) {}
     private record Event(String name,Object value) {}
@@ -48,6 +55,9 @@ class TriageMessages {
                 },id,input.clientMessageId);
             if (!existing.isEmpty()) return existing.getFirst();
             store.writable(s,s.inputVersion());
+            var previous=store.risk(id,s.inputVersion());
+            if (previous!=null && "HANDOFF".equals(previous.actionType()) && !"SERVICE_UNAVAILABLE".equals(previous.nextStep()))
+                throw new BusinessException(ErrorCode.TRIAGE_STOP);
             int version=store.advance(s);
             int seq=s.currentRound()*2+1;
             Long user=IdWorker.getId();
@@ -80,20 +90,43 @@ class TriageMessages {
                 AND message_type<>'RISK_WARNING' ORDER BY sequence_no DESC LIMIT 12
                 """,(r,n)->new DeepSeekClient.Message(r.getString(1).toLowerCase(Locale.ROOT),r.getString(2)),id);
             Collections.reverse(history);
-            var data=Map.of("text",content,"context",history,"priorSymptoms",inputs.projection(id));
+            var statements=history.reversed().stream().filter(m->"user".equals(m.role())).map(DeepSeekClient.Message::content).toList();
+            var evidence=RiskDetails.references(statements);
+            var data=Map.of("text",content,"context",history,"priorSymptoms",inputs.projection(id),
+                    "evidence",evidence,"screeningHints",knowledge.screeningHints(String.join("。",statements)));
             var extracted=ai.structured(new AiService.Structured("extract-"+reply,"TRIAGE_EXTRACT","1",store.json.valueToTree(data))).output();
+            String level=extracted.path("riskLevel").asText();
+            String field=extracted.path("followUp").asText("");
+            String question="ROUTINE".equals(level)?QUESTIONS.get(field):null;
             var risk=store.tx.execute(tx->{
                 active(job,actor);
-                var outcome=inputs.recordRisk(id,job.inputVersion,job.userMessageId,extracted.path("riskLevel").asText());
+                String screened=level;
+                if ("ROUTINE".equals(level) && !"NONE".equals(field) && question==null) screened="UNKNOWN";
+                if (question!=null && store.db.queryForObject("""
+                        SELECT COUNT(*) FROM triage_risk_record WHERE session_id=? AND rule_code='NEED_MORE_INFO'
+                        """,Integer.class,id)>=MAX_QUESTIONS) screened="UNKNOWN";
+                boolean ask=question!=null && "ROUTINE".equals(screened);
+                var outcome=inputs.recordRisk(id,job.inputVersion,job.userMessageId,screened,
+                        ask?"NEED_MORE_INFO":null,extracted,evidence);
+                if (ask || outcome.routine()) inputs.extract(id,job.userMessageId,extracted.path("symptoms"));
+                if (ask) {
+                    store.db.update("""
+                        UPDATE triage_message SET status='COMPLETED',content=?,extra_data=?
+                        WHERE id=? AND status='GENERATING'
+                        """,question,store.encode(outcome),reply);
+                    return outcome;
+                }
                 if (!outcome.routine()) {
                     store.db.update("""
                         UPDATE triage_message SET status='COMPLETED',message_type='RISK_WARNING',content=?,extra_data=?
                         WHERE id=? AND status='GENERATING'
                         """,outcome.warningContent(),store.encode(outcome),reply);
-                } else inputs.extract(id,job.userMessageId,extracted.path("symptoms"));
+                }
                 return outcome;
             });
-            if (!risk.routine()) stream.add(new Event("risk",risk));
+            if ("NEED_MORE_INFO".equals(risk.nextStep()))
+                stream.add(new Event("delta",Map.of("messageId",reply,"text",question)));
+            else if (!risk.routine()) stream.add(new Event("risk",risk));
             else {
                 var text=new StringBuilder();
                 ai.stream(new AiService.Chat("follow-"+reply,"TRIAGE_FOLLOWUP",history,null),chunk->{
@@ -109,12 +142,12 @@ class TriageMessages {
             }
             stream.add(new Event("done",Map.of("messageId",reply,"inputVersion",job.inputVersion)));
         } catch (RuntimeException e) {
-            stream.add(error(reply));
             store.tx.executeWithoutResult(tx->{
                 store.db.queryForList("SELECT id FROM triage_session WHERE id=? FOR UPDATE",id);
                 int n=store.db.update("UPDATE triage_message SET status='FAILED',error_code='41008' WHERE id=? AND status='GENERATING'",reply);
-                if (n==1) inputs.recordRisk(id,job.inputVersion,job.userMessageId,"UNKNOWN");
+                if (n==1) inputs.failure(id,job.inputVersion,job.userMessageId);
             });
+            stream.add(error(reply));
         } finally {
             CompletableFuture.delayedExecutor(90,TimeUnit.SECONDS).execute(()->events.remove(reply,stream));
         }

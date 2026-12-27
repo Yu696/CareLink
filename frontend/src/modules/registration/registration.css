@@ -11,10 +11,11 @@
 .reg-page-head h1 { font-size:24px; letter-spacing:.01em }
 .reg-card { background:#fff; border:1px solid #dfebe8; border-radius:12px; padding:18px; margin-bottom:14px; min-width:0 }
 .reg-tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+.reg-tools.nowrap { flex-wrap:nowrap }
 .reg-tools .grow { flex:1 1 160px; min-width:0 }
 .reg-btn { padding:8px 14px; border-radius:8px; background:#eff8f6; color:#006b61; font-weight:600; font-size:14px; border:1px solid transparent; cursor:pointer; white-space:nowrap; text-decoration:none; display:inline-flex; align-items:center; gap:6px }
 .reg-btn:hover:not(:disabled) { background:#dcf2ec; text-decoration:none }
-.reg-btn.primary { background:#00796e; color:#fff }
+.reg-btn.primary { background:#00796e; color:#fff; width:auto; height:auto; margin:0; box-shadow:none }
 .reg-btn.primary:hover:not(:disabled) { background:#00675f }
 .reg-btn.danger { color:#b32a40; background:#fdecef }
 .reg-btn.outline { background:#fff; border-color:#cfdfdb; color:#274a48 }
@@ -74,6 +75,17 @@
 .reg-nav-tabs button.active { background:#00796e; color:#fff; border-color:#00796e }
 .reg-notice { background:#fff5e5; color:#865111; border-radius:10px; padding:10px 14px; margin-bottom:12px }
 .reg-check { display:flex; align-items:center; gap:6px; font-size:14px; white-space:nowrap }
+.reg-page-head h2 { font-size:22px; letter-spacing:.01em; margin:0 }
+.reg-filter { display:flex; gap:12px 14px; align-items:flex-end; flex-wrap:wrap }
+.reg-filter .reg-field { flex:0 1 200px; min-width:150px }
+.reg-filter .reg-field.grow { flex:1 1 240px; min-width:180px }
+.reg-filter-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-left:auto }
+.reg-date-row { display:flex; gap:12px; align-items:center; margin-top:14px; flex-wrap:wrap }
+.reg-date-label { font-size:13px; font-weight:600; color:#2c4b48; flex:none }
+.reg-date-row .reg-dates { flex:1 1 260px; min-width:0 }
+.reg-card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px }
+.reg-card-head h3 { margin:0 }
+.reg-filter-hint { margin-top:12px }
 @media (max-width:720px) {
   .reg-header { padding:10px 4%; gap:8px }
   .reg-header nav { justify-content:flex-start; overflow-x:auto; flex-wrap:nowrap; width:100%; order:3 }

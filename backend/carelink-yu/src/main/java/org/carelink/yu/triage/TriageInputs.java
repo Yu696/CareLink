@@ -14,6 +14,7 @@ import static org.carelink.yu.triage.TriageStore.*;
 class TriageInputs {
     private final TriageStore store;
     private final AiService ai;
+    private final TriageKnowledge knowledge;
 
     record Input(Integer inputVersion,String symptomName,String presenceStatus,String bodyPart,String duration,
                  String severity,String frequency,String description,Boolean isPrimary) {
@@ -65,13 +66,27 @@ class TriageInputs {
 
     void extract(Long session,Long message,JsonNode items) {
         if (!items.isArray() || items.size()>25) throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
-        for (var item:items) insert(session,message,store.json.convertValue(item,Input.class));
+        for (var item:items) {
+            var data=store.json.convertValue(item,Input.class).validate();
+            String name=data.symptomName();
+            var prior=store.symptoms(session).stream().filter(s->s.symptomName().equals(name)).findFirst();
+            if (prior.isPresent()) {
+                var old=prior.get();
+                if (!"AI_EXTRACTED".equals(old.sourceType())) continue;
+                data=data.merge(old).validate();
+                store.db.update("UPDATE triage_symptom SET deleted=1 WHERE id=?",old.symptomId());
+            }
+            insert(session,message,data);
+        }
     }
 
     Map<String,Object> change(Long session,Long symptom,Long actor,Integer version,Input input) {
         var result=store.tx.<Map<String,Object>>execute(tx->{
             var s=store.get(session,actor,true);
             store.writable(s,version);
+            var current=store.risk(session,s.inputVersion());
+            if (current!=null && !current.routine())
+                throw new BusinessException(ErrorCode.TRIAGE_STOP);
             int next=store.advance(s);
             if (input==null) {
                 if (store.db.update("UPDATE triage_symptom SET deleted=1 WHERE id=? AND session_id=? AND deleted=0",
@@ -92,7 +107,7 @@ class TriageInputs {
             var row=store.symptoms(session).stream().filter(x->x.symptomId().equals(id)).findFirst().orElseThrow();
             return Map.of("symptom",row,"inputVersion",next);
         });
-        Thread.startVirtualThread(()->screen(session,actor,version+1));
+        if (!store.symptoms(session).isEmpty()) Thread.startVirtualThread(()->screen(session,actor,version+1));
         return result;
     }
 
@@ -105,32 +120,49 @@ class TriageInputs {
         }).toList();
     }
     private void screen(Long session,Long actor,int version) {
-        String level="UNKNOWN";
+        JsonNode output=null;
+        var evidence=RiskDetails.references(store.symptoms(session).stream()
+                .filter(s->"PRESENT".equals(s.presenceStatus()) && !"AI_EXTRACTED".equals(s.sourceType()))
+                .map(Symptom::symptomName).toList());
         try {
             var symptoms=projection(session);
-            if (!symptoms.isEmpty()) level=ai.structured(new AiService.Structured(UUID.randomUUID().toString(),
-                    "TRIAGE_RISK","1",store.json.valueToTree(Map.of("symptoms",symptoms)))).output().path("riskLevel").asText();
-        } catch (RuntimeException ignored) { /* Fail closed below. */ }
-        String outcome=level;
+            if (symptoms.isEmpty()) return;
+            output=ai.structured(new AiService.Structured(UUID.randomUUID().toString(),
+                    "TRIAGE_RISK","1",store.json.valueToTree(Map.of("symptoms",symptoms,"evidence",evidence,
+                    "screeningHints",knowledge.screeningHints(symptoms.toString()))))).output();
+        } catch (RuntimeException ignored) { /* null 表示筛查服务不可用 */ }
+        JsonNode outcome=output;
         store.tx.executeWithoutResult(tx->{
             var current=store.get(session,actor,true);
-            if (current.inputVersion()==version && current.status().equals("IN_PROGRESS"))
-                recordRisk(session,version,null,outcome);
+            if (current.inputVersion()!=version || !current.status().equals("IN_PROGRESS")) return;
+            if (outcome==null) failure(session,version,null);
+            else recordRisk(session,version,null,outcome.path("riskLevel").asText(),null,outcome,evidence);
         });
     }
-    Risk recordRisk(Long id,int version,Long message,String level) {
+    Risk failure(Long id,int version,Long message) {
+        return recordRisk(id,version,message,"UNKNOWN","SERVICE_UNAVAILABLE",null,List.of());
+    }
+    Risk recordRisk(Long id,int version,Long message,String level,String step,JsonNode output,List<RiskDetails.Evidence> evidence) {
         if (!Set.of("ROUTINE","UNKNOWN","URGENT","EMERGENCY").contains(level)) level="UNKNOWN";
         boolean ok=level.equals("ROUTINE");
         boolean urgent=level.equals("URGENT") || level.equals("EMERGENCY");
         String action=ok?"CONTINUE":urgent?"STOP_ROUTINE":"HANDOFF";
-        String warning=ok?null:urgent?"请停止在线导诊，立即寻求现场急救或联系当地急救服务。":"暂无法确认风险，请联系人工导诊。";
+        String warning=switch(level) {
+            case "ROUTINE" -> null;
+            case "URGENT" -> "建议尽快到就近医院急诊分诊台接受现场评估，请勿等待普通门诊号源。";
+            case "EMERGENCY" -> "请停止在线导诊，立即寻求现场急救或联系当地急救服务。";
+            default -> "暂无法确认风险，请联系人工导诊。";
+        };
+        if (ok && "NEED_MORE_INFO".equals(step)) action="SHOW_WARNING";
+        if ("SERVICE_UNAVAILABLE".equals(step)) warning="智能服务暂不可用，未完成风险筛查。请稍后重试或联系人工导诊。";
         Long riskId=IdWorker.getId();
+        var details=RiskDetails.explain(level,step,output,evidence);
         store.db.update("""
-            INSERT INTO triage_risk_record(id,session_id,input_version,message_id,risk_level,detection_source,warning_content,action_type)
-            VALUES(?,?,?,?,?,?,?,?)
-            """,riskId,id,version,message,level,level.equals("UNKNOWN")?"FALLBACK":"MODEL",warning,action);
+            INSERT INTO triage_risk_record(id,session_id,input_version,message_id,risk_level,detection_source,warning_content,action_type,rule_code,risk_details)
+            VALUES(?,?,?,?,?,?,?,?,?,?)
+            """,riskId,id,version,message,level,level.equals("UNKNOWN")?"FALLBACK":"MODEL",warning,action,step,store.encode(details));
         if (urgent) store.db.update("UPDATE triage_session SET status='ESCALATED' WHERE id=?",id);
-        return new Risk(riskId,level,action,warning,null);
+        return new Risk(riskId,level,action,warning,null,step,details);
     }
     Map<String,Object> confirm(Long id,Long actor,Confirmation input) {
         return store.tx.execute(tx->{

@@ -26,7 +26,8 @@ class TriageStore {
                    String sourceType,boolean confirmed) {}
     record Message(Long messageId,int sequenceNo,String role,String messageType,String content,
                    JsonNode extraData,String status,String errorCode,Instant createTime) {}
-    record Risk(Long riskRecordId,String riskLevel,String actionType,String warningContent,Instant acknowledgedAt) {
+    record Risk(Long riskRecordId,String riskLevel,String actionType,String warningContent,Instant acknowledgedAt,String nextStep,
+                @com.fasterxml.jackson.annotation.JsonUnwrapped RiskDetails details) {
         boolean routine() { return "ROUTINE".equals(riskLevel) && "CONTINUE".equals(actionType); }
     }
     static LocalDateTime now() { return LocalDateTime.now(ZoneOffset.UTC); }
@@ -88,7 +89,8 @@ class TriageStore {
         return db.query("""
             SELECT * FROM triage_risk_record WHERE session_id=? AND input_version=? ORDER BY id DESC LIMIT 1
             """,(r,n)->new Risk(r.getLong("id"),r.getString("risk_level"),r.getString("action_type"),
-                r.getString("warning_content"),instant(r,"acknowledged_at")),session,version).stream().findFirst().orElse(null);
+                r.getString("warning_content"),instant(r,"acknowledged_at"),r.getString("rule_code"),
+                json.convertValue(parse(r.getString("risk_details")),RiskDetails.class)),session,version).stream().findFirst().orElse(null);
     }
     int advance(Session s) {
         db.update("UPDATE triage_symptom SET confirmed=0,confirmed_at=NULL WHERE session_id=? AND deleted=0",s.sessionId);

@@ -236,36 +236,41 @@ onMounted(async () => {
     </div>
 
     <section class="cl-card reg-card">
-      <div class="reg-tools" style="align-items:flex-end;margin-bottom:12px">
+      <div class="reg-filter">
         <label class="reg-field">就诊人
-          <PatientPicker :disabled="busy" @change="onPatientChange" />
+          <div class="reg-tools">
+            <PatientPicker :disabled="busy" @change="onPatientChange" />
+            <RouterLink class="reg-link" to="/patients">管理</RouterLink>
+          </div>
         </label>
-        <RouterLink class="reg-link" to="/patients">管理就诊人</RouterLink>
-        <span v-if="!patient.patients.length" class="reg-hint">
-          暂无有效就诊人，请先<RouterLink class="reg-link" to="/patients">建立或绑定就诊档案</RouterLink>
-        </span>
-      </div>
-      <div class="reg-tools">
-        <label class="reg-field" style="min-width:180px">科室
+        <label class="reg-field">科室
           <select v-model="departmentId" class="reg-select" aria-label="科室" @change="onDepartmentChange">
             <option value="">全部科室</option>
             <option v-for="d in departments" :key="d.departmentId" :value="d.departmentId">{{ d.departmentName }}</option>
           </select>
         </label>
-        <label class="reg-field grow">搜索医生/科室
+        <label class="reg-field grow">搜索医生 / 科室
           <input v-model.trim="doctorKeyword" class="reg-input" placeholder="输入医生或科室关键字">
         </label>
-        <label class="reg-check">
-          <input v-model="availableOnly" type="checkbox" @change="selectDate(selectedDate)"> 仅看有号
-        </label>
-        <button class="reg-btn" :disabled="loading || busy" @click="loadOffers">刷新余号</button>
+        <div class="reg-filter-actions">
+          <label class="reg-check">
+            <input v-model="availableOnly" type="checkbox" @change="selectDate(selectedDate)"> 仅看有号
+          </label>
+          <button class="reg-btn" :disabled="loading || busy" @click="loadOffers">刷新余号</button>
+        </div>
       </div>
-      <div class="reg-dates" style="margin-top:12px" aria-label="选择日期">
-        <button v-for="day in weekDays" :key="day.value" type="button" class="reg-date"
-                :class="{ active: day.value === selectedDate }" @click="selectDate(day.value)">
-          {{ day.text }}
-        </button>
+      <div class="reg-date-row" aria-label="选择日期">
+        <span class="reg-date-label">就诊日期</span>
+        <div class="reg-dates">
+          <button v-for="day in weekDays" :key="day.value" type="button" class="reg-date"
+                  :class="{ active: day.value === selectedDate }" @click="selectDate(day.value)">
+            {{ day.text }}
+          </button>
+        </div>
       </div>
+      <p v-if="!patient.patients.length" class="reg-hint reg-filter-hint">
+        暂无有效就诊人，请先<RouterLink class="reg-link" to="/patients">建立或绑定就诊档案</RouterLink>
+      </p>
     </section>
 
     <p v-if="error" class="reg-error" role="alert">{{ error }}</p>

@@ -20,13 +20,14 @@ public class TriageResults implements TriageGateway {
     private final AiService ai;
     private final DepartmentService departments;
     private final DoctorService doctors;
+    private final TriageKnowledge knowledge;
 
     record Created(Long resultId,int resultVersion,String resultStatus) {}
     record Dept(Long departmentId,String departmentName,int recommendRank,String recommendReason) {}
     record Doctor(Long departmentId,Long doctorId,String doctorName,String doctorTitle,int recommendRank,String recommendReason) {}
     record View(Long resultId,Long sessionId,int resultVersion,String resultStatus,boolean appointmentEnabled,
                 Instant expiresAt,String chiefComplaint,String symptomSummary,String triageSummary,String urgencyLevel,
-                String visitAdvice,String precautions,List<Dept> departments,List<Doctor> doctors) {}
+                String visitAdvice,String precautions,List<Dept> departments,List<Doctor> doctors,JsonNode directions) {}
 
     Created start(Long session,Long actor,Integer version) {
         var job=store.tx.execute(tx->{
@@ -57,35 +58,56 @@ public class TriageResults implements TriageGateway {
             var staff=new LinkedHashMap<String,Candidate>();
             var deptData=new ArrayList<Object>();
             var doctorData=new ArrayList<Object>();
+            var codes=new LinkedHashMap<Long,String>();
+            var eligible=doctors.searchBrief(new DoctorService.DoctorFilter(null,null,true,"DOCTOR",true,1,100));
+            var outpatient=new HashSet<Long>();
+            for (var doctor:eligible.items()) for (var relation:doctor.departments())
+                if (Boolean.TRUE.equals(relation.outpatientEnabled())) outpatient.add(relation.departmentId());
             for (var d:departments.listEnabled()) {
+                if (!outpatient.contains(d.departmentId())) continue;
                 String code="K"+(depts.size()+1);
                 depts.put(code,d);
-                deptData.add(Map.of("deptId",code,"name",d.departmentName(),"keywords",d.keywords()));
+                codes.put(d.departmentId(),code);
+                deptData.add(Map.of("deptId",code,"name",d.departmentName(),"keywords",d.keywords(),
+                        "serviceScope",Objects.toString(d.serviceScope(),"")));
             }
             if (depts.isEmpty()) { fail(id,session,"REVIEW_NEEDED"); return; }
-            var eligible=doctors.searchBrief(new DoctorService.DoctorFilter(null,null,true,"DOCTOR",true,1,100));
             for (var d:eligible.items()) for (var relation:d.departments()) {
-                var entry=depts.entrySet().stream().filter(e->e.getValue().departmentId().equals(relation.departmentId())).findFirst();
-                if (entry.isEmpty()) continue;
+                var deptCode=codes.get(relation.departmentId());
+                if (deptCode==null || !Boolean.TRUE.equals(relation.outpatientEnabled())) continue;
                 String code="D"+(staff.size()+1);
                 staff.put(code,new Candidate(relation.departmentId(),d.doctorId()));
-                doctorData.add(Map.of("deptId",entry.get().getKey(),"doctorId",code,"specialty",Objects.toString(d.specialty(),"")));
+                doctorData.add(Map.of("deptId",deptCode,"doctorId",code,"specialty",Objects.toString(d.specialty(),""),
+                        "tags",d.specialtyTags()==null?List.of():d.specialtyTags()));
             }
-            var body=Map.of("symptoms",inputs.projection(session),"departments",deptData,"doctors",doctorData);
-            var response=ai.structured(new AiService.Structured("rank-"+id,"TRIAGE_RANK","1",store.json.valueToTree(body)));
+            var symptoms=inputs.projection(session);
+            var names=store.symptoms(session).stream().filter(v->"PRESENT".equals(v.presenceStatus()))
+                    .map(Symptom::symptomName).distinct().toList();
+            if (names.isEmpty()) { fail(id,session,"REVIEW_NEEDED"); return; }
+            var hits=knowledge.retrieve(session,codes);
+            var body=Map.of("symptoms",symptoms,"departments",deptData,"doctors",doctorData,"knowledge",
+                    hits.stream().map(h->Map.of("ref",h.ref(),"name",h.direction().name(),
+                            "matches",h.direction().matched(),"departments",h.departments())).toList());
+            var response=ai.structured(new AiService.Structured("rank-"+id,"TRIAGE_ANALYSIS","1",store.json.valueToTree(body)));
+            if (response.output().path("departments").isEmpty()) { fail(id,session,"REVIEW_NEEDED"); return; }
             store.tx.executeWithoutResult(tx->{
                 var s=store.get(session,actor,true);
                 if (!"ANALYZING".equals(s.status()) || !id.equals(s.latestResultId())) return;
                 var out=response.output();
                 var included=new HashSet<Long>();
+                var selectedCodes=new HashSet<String>();
+                var staffed=new HashSet<Long>();
+                if (out.path("departments").size()>2 || out.path("doctors").size()>4) throw changed();
                 var enabled=enabled();
                 for (var row:out.path("departments")) {
                     var dept=depts.get(row.path("deptId").asText());
                     if (dept==null || !included.add(dept.departmentId()) || !enabled.contains(dept.departmentId())) throw changed();
+                    selectedCodes.add(codes.get(dept.departmentId()));
                     store.db.update("""
                         INSERT INTO triage_department_recommend(id,result_id,department_id,department_name,recommend_rank,recommend_reason)
                         VALUES(?,?,?,?,?,?)
-                        """,IdWorker.getId(),id,dept.departmentId(),dept.departmentName(),rank(row),reason(row));
+                        """,IdWorker.getId(),id,dept.departmentId(),dept.departmentName(),rank(row),
+                            Objects.toString(dept.serviceScope(),dept.departmentName()+"门诊"));
                 }
                 if (included.isEmpty()) throw changed();
                 for (var row:out.path("doctors")) {
@@ -94,16 +116,19 @@ public class TriageResults implements TriageGateway {
                     if (pair==null || dept==null || !dept.departmentId().equals(pair.departmentId) || !included.contains(pair.departmentId))
                         throw changed();
                     var doctor=doctors.getInDepartment(pair.doctorId,pair.departmentId);
+                    staffed.add(pair.departmentId);
                     store.db.update("""
                         INSERT INTO triage_doctor_recommend(id,result_id,department_id,doctor_id,doctor_name,doctor_title,
                         recommend_rank,recommend_reason) VALUES(?,?,?,?,?,?,?,?)
-                        """,IdWorker.getId(),id,pair.departmentId,pair.doctorId,doctor.doctorName(),doctor.title(),rank(row),reason(row));
+                        """,IdWorker.getId(),id,pair.departmentId,pair.doctorId,doctor.doctorName(),doctor.title(),rank(row),
+                            Objects.toString(doctor.specialty(),dept.departmentName()+"门诊"));
                 }
+                if (!staffed.equals(included)) throw changed();
+                var directions=TriageKnowledge.select(hits,out.path("directionIds"),selectedCodes);
                 store.db.update("""
-                    UPDATE triage_result SET result_status='READY',expires_at=?,chief_complaint=?,symptom_summary=?,
-                    triage_summary=?,visit_advice=?,precautions=?,model_version=?,prompt_version=? WHERE id=? AND result_status='GENERATING'
-                    """,now().plusHours(24),out.path("chiefComplaint").asText(null),out.path("symptomSummary").asText(null),
-                        out.path("triageSummary").asText(null),out.path("visitAdvice").asText(null),out.path("precautions").asText(null),
+                    UPDATE triage_result SET result_status='READY',expires_at=?,symptom_summary=?,direction_snapshot=?,
+                    model_version=?,prompt_version=? WHERE id=? AND result_status='GENERATING'
+                    """,now().plusHours(24),String.join("、",names),store.encode(directions),
                         response.modelVersion(),response.promptVersion(),id);
                 store.db.update("UPDATE triage_session SET status='COMPLETED' WHERE id=?",session);
             });
@@ -113,11 +138,6 @@ public class TriageResults implements TriageGateway {
     private int rank(JsonNode node) {
         if (!node.path("rank").isIntegralNumber() || node.path("rank").asInt()<1) throw changed();
         return node.path("rank").asInt();
-    }
-    private String reason(JsonNode node) {
-        String value=node.path("reason").asText("");
-        if (value.isBlank() || value.length()>1000) throw changed();
-        return value;
     }
     private void fail(Long id,Long session,String state) {
         store.tx.executeWithoutResult(tx->{
@@ -163,7 +183,8 @@ public class TriageResults implements TriageGateway {
             return new View(id,s.sessionId(),r.getInt("result_version"),state,ok,expires,
                     ok?r.getString("chief_complaint"):null,ok?r.getString("symptom_summary"):null,
                     ok?r.getString("triage_summary"):null,r.getString("urgency_level"),ok?r.getString("visit_advice"):null,
-                    ok?r.getString("precautions"):null,ok?deps:List.of(),ok?staff:List.of());
+                    ok?r.getString("precautions"):null,ok?deps:List.of(),ok?staff:List.of(),
+                    ok?store.parse(r.getString("direction_snapshot")):null);
         },id);
     }
 

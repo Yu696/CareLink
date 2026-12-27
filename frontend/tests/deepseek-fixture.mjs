@@ -14,9 +14,19 @@ createServer(async (req,res)=>{
     res.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
     return
   }
+  const input=JSON.parse(body.messages.at(-1).content)
+  if(input.text==='DEMO_OFFLINE'){res.writeHead(503);res.end();return}
+  if(input.text==='DEMO_URGENT 腹痛' && input.screeningHints.reference.length){
+    res.writeHead(200,{'content-type':'application/json'})
+    res.end(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify({
+      riskLevel:'URGENT',riskReasonCode:'SEVERITY',evidenceRefs:['E1','E99'],missingInformation:['ONSET','UNKNOWN_FIELD']
+    })}}]}))
+    return
+  }
   const output=body.messages[0].content.includes('deptId') ?
-    {departments:[{deptId:'K1',rank:1,reason:'测试科室'}],doctors:[{deptId:'K1',doctorId:'D1',rank:1,reason:'测试医生'}]} :
-    {symptoms:[{symptomName:'虚构症状',presenceStatus:'PRESENT'}],riskLevel:body.messages.at(-1).content.includes('DEMO_STOP')?'EMERGENCY':'ROUTINE'}
+    {directionIds:input.knowledge.some(row=>row.ref==='R8101')?['R8101']:[],departments:[{deptId:'K1',rank:1}],doctors:[{deptId:'K1',doctorId:'D1',rank:1}]} :
+    {symptoms:(input.text==='仅作测试的虚构描述'?['鼻塞','流涕']:['虚构症状']).map(symptomName=>({symptomName,presenceStatus:'PRESENT'})),riskLevel:body.messages.at(-1).content.includes('DEMO_STOP')?'EMERGENCY':'ROUTINE',
+      followUp:input.text==='DEMO_ASK'?'DURATION':'NONE'}
   res.writeHead(200,{'content-type':'application/json'})
   res.end(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify(output)}}]}))
 }).listen(18169,'127.0.0.1')
