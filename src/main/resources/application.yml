@@ -2,6 +2,14 @@ server:
   port: ${SERVER_PORT:8081}
 
 carelink:
+  site:
+    # 8081 (server.port) is the pharmacy site; the exam site listens on this separate port.
+    exam-port: ${CARELINK_EXAM_PORT:8082}
+    # 首次部署的 ADMIN 工作站账号（没有公开的职工注册入口）。两者都留空则不创建。
+    bootstrap-admin:
+      username: ${CARELINK_SITE_ADMIN_USERNAME:}
+      password: ${CARELINK_SITE_ADMIN_PASSWORD:}
+      display-name: ${CARELINK_SITE_ADMIN_DISPLAY_NAME:系统管理员}
   ai:
     base-url: ${CARELINK_AI_BASE_URL:}
     service-token: ${CARELINK_AI_SERVICE_TOKEN:}
@@ -16,6 +24,12 @@ carelink:
 spring:
   application:
     name: carelink-li-medtech
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          # 静态页面和资源不缓存，避免升级后浏览器继续使用旧 HTML。
+          no-store: true
   jackson:
     serialization:
       write-dates-as-timestamps: false

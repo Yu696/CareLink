@@ -1,0 +1,22 @@
+/* 药房发药工作站页面样式 */
+.li-pharmacy-workspace { align-items: start; grid-template-columns: minmax(0, 1fr) 400px; }
+.li-queue-table { min-width: 620px; }
+.li-queue-table th:last-child, .li-queue-table td:last-child { white-space: nowrap; }
+.li-queue-table .li-cell-main { overflow-wrap: anywhere; }
+.li-queue-table tr[data-rx] { cursor: pointer; }
+.li-queue-table tr[data-rx]:hover td { background: #f6fbfb; }
+.li-detail-panel { min-width: 0; }
+.li-detail-panel .li-kv-grid { margin-bottom: 2px; }
+.li-detail-panel .li-card-section { margin-top: 16px; padding-top: 16px; }
+.li-detail-panel .li-form-grid { margin-bottom: 12px; }
+.li-detail-panel .li-actions { margin-top: 10px; }
+.li-pay-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.li-dispense-items { margin: 9px 0 0; padding: 10px 12px 10px 28px; border: 1px solid #e1f3d8; border-radius: 8px; background: #f6ffed; color: #529b2e; font-size: 12.5px; line-height: 1.8; }
+.li-dispense-shortages { margin: 9px 0 0; padding: 10px 12px 10px 28px; border: 1px solid #faecd8; border-radius: 8px; background: #fdf6ec; color: #a76a1c; font-size: 12.5px; line-height: 1.8; }
+.li-detail-panel .li-detail-line { font-size: 12.5px; }
+.li-detail-panel #readonlyHint { margin: 0 0 14px; }
+.li-pay-status + .li-actions { margin-top: 8px; }
+.li-operator-field input::placeholder { font-size: 12px; }
+@media (max-width: 1180px) {
+    .li-pharmacy-workspace { grid-template-columns: 1fr; }
+}

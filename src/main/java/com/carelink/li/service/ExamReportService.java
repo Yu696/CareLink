@@ -157,7 +157,7 @@ public class ExamReportService {
         if (key == null || key.isBlank() || key.length() > 64) throw new BizException(ErrorCode.INVALID);
         var staff = line.staff(workstation.operator(auth));
         if (staff == null) throw new BizException(ErrorCode.FORBIDDEN);
-        workstation.qualify(staff);
+        if (!workstation.usesLocalExamSession(auth)) workstation.qualify(staff);
         return staff;
     }
 

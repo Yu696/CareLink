@@ -1,0 +1,54 @@
+/* 功能端登录/注册页：基于参考仓库的 auth-page 风格补充表单样式。 */
+html, body { height: auto; min-height: 100%; overflow: auto; }
+body[data-auth-page] { background: #f0f4f8; }
+body[data-auth-page] .auth-page { min-height: 100vh; }
+body[data-auth-page] .auth-brand h1 { letter-spacing: 0; }
+body[data-auth-page] .auth-card .li-field { margin-bottom: 16px; }
+body[data-auth-page] .auth-card .li-field > label { color: #303133; font-size: 13px; }
+body[data-auth-page] .auth-input {
+    height: 44px;
+    padding: 10px 12px;
+    border: 1px solid #dcdfe6;
+    border-radius: 8px;
+}
+body[data-auth-page] .auth-card .h-btn.submit-btn { width: 100%; height: 46px; margin-top: 2px; }
+body[data-auth-page] .auth-card .li-help { display: block; color: #909399; font-size: 12px; line-height: 1.65; }
+.auth-tip {
+    margin: 0 0 22px;
+    padding: 10px 14px;
+    font-size: 12px;
+    line-height: 1.65;
+    color: #606266;
+    background: #f6fffe;
+    border: 1px solid #b5f0ef;
+    border-radius: 10px;
+}
+.auth-error {
+    min-height: 20px;
+    margin: 0 0 10px;
+    color: #c45656;
+    font-size: 13px;
+    line-height: 1.5;
+}
+.auth-notice {
+    margin: 0 0 18px;
+    padding: 9px 12px;
+    color: #529b2e;
+    font-size: 13px;
+    background: #f0f9eb;
+    border: 1px solid #e1f3d8;
+    border-radius: 8px;
+    text-align: center;
+}
+.auth-footnote {
+    margin: 16px 0 0;
+    color: #909399;
+    font-size: 12px;
+    text-align: center;
+    line-height: 1.6;
+}
+@media (max-width: 768px) {
+    body[data-auth-page] .auth-brand { padding: 26px 20px; }
+    body[data-auth-page] .auth-brand .auth-logo { width: 64px; height: 64px; margin-bottom: 16px; }
+    body[data-auth-page] .auth-form-panel { padding: 22px 16px 36px; }
+}

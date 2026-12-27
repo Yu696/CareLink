@@ -1,13 +1,17 @@
 package com.carelink.li.controller;
 
 import com.carelink.li.common.Result;
+import com.carelink.li.config.SiteApiAuthInterceptor;
 import com.carelink.li.dto.PharmacyQueueCallRequest;
 import com.carelink.li.dto.PharmacyQueueEnqueueRequest;
 import com.carelink.li.dto.PharmacyQueueEntryView;
 import com.carelink.li.dto.PharmacyQueueListResponse;
+import com.carelink.li.dto.SiteAuthDtos;
 import com.carelink.li.service.PharmacyQueueService;
+import com.carelink.li.service.SiteAuthService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -45,7 +49,10 @@ public class PharmacyQueueController {
     @PostMapping("/call")
     public Result<PharmacyQueueEntryView> call(
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestAttribute(name = SiteApiAuthInterceptor.ACCOUNT_ATTRIBUTE, required = false)
+            SiteAuthDtos.AccountView actor,
             @RequestBody(required = false) PharmacyQueueCallRequest request) {
+        SiteAuthService.requireSubmittedDoctor(actor, request == null ? null : request.doctorId());
         return Result.ok(pharmacyQueueService.call(idempotencyKey, request));
     }
 }

@@ -1,57 +1,160 @@
 <!doctype html>
 <html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
-<title>仪器管理 · CareLink</title>
-<link rel="stylesheet" href="equipment.css">
-<header><div><strong>＋ CareLink</strong>　 /　管理端　 /　检查检验　<a href="../exam/index.html">检查工作站</a></div></header>
-<main>
-<section class="row"><div><h1>仪器管理</h1><p>维护仪器档案、值守医生和可执行的检查项目</p></div>
-<button id="add" disabled>＋ 新增仪器</button></section>
-<form id="access" class="panel row">
-<label>管理员访问令牌<input id="token" type="password" autocomplete="off" required placeholder="仅在当前页面内存中使用"></label>
-<button>连接</button><button type="button" class="plain" id="exit" hidden>断开</button>
-</form>
-<p id="message" role="status">请使用已登录管理员的访问令牌。关闭或刷新页面后需要重新连接。</p>
-<section id="workspace" hidden>
-<div class="panel">
-<div class="row">
-<input type="search" id="search" aria-label="搜索仪器" placeholder="搜索名称、编码、类型或科室 ID">
-<select id="filter" aria-label="筛选状态"><option value="">全部状态</option><option>可分配</option><option>维修中</option><option>忙碌</option><option>未在岗</option><option>已停用</option></select>
-<button class="plain" id="reload">刷新</button>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>仪器管理 · CareLink</title>
+    <link rel="stylesheet" href="/li/assets/reference.css?v=20261227j">
+    <link rel="stylesheet" href="/li/assets/ui.css?v=20261227j">
+    <link rel="stylesheet" href="equipment.css?v=20261227j">
+</head>
+<body data-page="equipment">
+<div id="app">
+    <div class="hospital-app">
+        <header id="liHeader" class="hospital-header"></header>
+        <div class="hospital-body">
+            <aside id="liSidebar" class="hospital-sidebar"></aside>
+            <main class="hospital-main">
+                <div class="page-content">
+                    <div class="portal-page-header">
+                        <div>
+                            <h2 class="portal-page-title">仪器管理</h2>
+                            <p class="portal-page-desc">维护仪器档案、值守医生和可执行的检查检验项目</p>
+                        </div>
+                        <div class="portal-page-actions">
+                            <button id="add" class="h-btn h-btn--primary" type="button" disabled>＋ 新增仪器</button>
+                        </div>
+                    </div>
+
+                    <div class="li-page-section">
+                        <div class="li-actions">
+                            <p id="message" class="li-alert li-alert--info" role="status">正在读取管理员账号状态…</p>
+                            <button id="retryBoot" class="h-btn h-btn--outline h-btn--small" type="button" hidden>重新加载</button>
+                        </div>
+
+                        <section id="workspace" hidden>
+                            <div class="li-page-section">
+                                <div class="h-card">
+                                    <div class="li-card-title-row">
+                                        <div>
+                                            <h3 class="li-card-title">仪器档案</h3>
+                                            <p class="li-card-subtitle">维护仪器信息、值守医生及项目关联</p>
+                                        </div>
+                                        <div class="li-toolbar li-toolbar--end">
+                                            <input id="search" class="li-input" type="search" aria-label="搜索仪器" placeholder="搜索名称、编码、类型或科室 ID">
+                                            <select id="filter" class="li-select" aria-label="筛选状态">
+                                                <option value="">全部状态</option>
+                                                <option>可分配</option>
+                                                <option>维修中</option>
+                                                <option>忙碌</option>
+                                                <option>未在岗</option>
+                                                <option>已停用</option>
+                                            </select>
+                                            <button class="h-btn h-btn--outline h-btn--small" id="reload" type="button">刷新</button>
+                                        </div>
+                                    </div>
+                                    <div class="li-table-wrap">
+                                        <table class="li-table li-equipment-table">
+                                            <thead>
+                                            <tr>
+                                                <th>名称 / 编码</th>
+                                                <th>科室 ID · 类型</th>
+                                                <th>位置</th>
+                                                <th>值守医生 ID</th>
+                                                <th>当前状态</th>
+                                                <th class="is-center">未完成</th>
+                                                <th class="is-center">操作</th>
+                                            </tr>
+                                            </thead>
+                                            <tbody id="rows"></tbody>
+                                        </table>
+                                    </div>
+                                    <p id="total" class="li-muted li-table-total"></p>
+                                </div>
+                                <div class="li-alert li-alert--info">
+                                    忙碌但在岗的设备可继续排队。报修和离岗请在检查检验工作站操作，以便处理正在等待的患者。
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
 </div>
-<div class="scroll"><table><thead><tr><th>名称 / 编码</th><th>科室 ID · 类型</th><th>位置</th><th>值守医生 ID</th><th>当前状态</th><th>未完成</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div>
-<p id="total"></p>
-</div>
-<p>忙碌但在岗的设备可继续排队。报修和离岗请在检查工作站操作，以便处理正在等待的患者。</p>
-</section>
-</main>
-<dialog id="drawer" aria-labelledby="heading">
-<section class="row"><h2 id="heading">新增仪器</h2><button class="plain" id="close">关闭</button></section>
-<p role="alert" id="error"></p>
-<form id="profile">
-<div class="grid">
-<label>编码<input required maxlength="64" name="equipCode"></label>
-<label>名称<input required maxlength="128" name="equipName"></label>
-<label>科室 ID<input required pattern="[1-9][0-9]*" name="departmentId"></label>
-<label>仪器类型<input required maxlength="32" name="equipType" placeholder="例如 CT"></label>
-<label>服务区域<input maxlength="32" name="serviceZone"></label>
-<label>位置<input maxlength="128" name="location"></label>
-</div>
-<div class="row"><button>保存档案</button><span id="hint">新仪器默认停用，保存后可绑定医生和项目。</span></div>
-</form>
-<section id="extra" hidden>
-<h3>值守安排</h3>
-<form class="row" id="doctor"><input required aria-label="检查医生 ID" placeholder="检查医生 ID" id="doctorId" pattern="[1-9][0-9]*"><button>绑定医生</button><button class="plain" type="button" id="unbind">解除绑定</button></form>
-<p>更换值守医生后，需由新医生在工作站确认上岗。</p>
-<h3>可执行项目</h3>
-<div id="projects" class="row"></div>
-<form class="row" id="link"><input required aria-label="检查项目 ID" placeholder="检查项目 ID" id="project" pattern="[1-9][0-9]*"><button>关联项目</button></form>
-<h3>启用管理</h3>
-<div class="row"><span id="status"></span><button id="toggle"></button></div>
-</section>
+
+<dialog id="drawer" class="li-dialog li-dialog--wide">
+    <div class="li-dialog-head">
+        <h3 id="heading">新增仪器</h3>
+        <button class="li-dialog-close" type="button" id="close" aria-label="关闭">×</button>
+    </div>
+    <div class="li-dialog-body">
+        <p id="error" class="li-dialog-error" role="alert"></p>
+
+        <form id="profile" autocomplete="off">
+            <div class="li-form-grid li-equipment-form">
+                <div class="li-field">
+                    <label for="equipCode">编码</label>
+                    <input id="equipCode" class="li-input" name="equipCode" required maxlength="64" autocomplete="off">
+                </div>
+                <div class="li-field">
+                    <label for="equipName">名称</label>
+                    <input id="equipName" class="li-input" name="equipName" required maxlength="128" autocomplete="off">
+                </div>
+                <div class="li-field">
+                    <label for="departmentId">科室 ID</label>
+                    <input id="departmentId" class="li-input" name="departmentId" required pattern="[1-9][0-9]*" inputmode="numeric" maxlength="19">
+                </div>
+                <div class="li-field">
+                    <label for="equipType">仪器类型</label>
+                    <input id="equipType" class="li-input" name="equipType" required maxlength="32" placeholder="例如 CT" autocomplete="off">
+                </div>
+                <div class="li-field">
+                    <label for="serviceZone">服务区域</label>
+                    <input id="serviceZone" class="li-input" name="serviceZone" maxlength="32" autocomplete="off">
+                </div>
+                <div class="li-field">
+                    <label for="location">位置</label>
+                    <input id="location" class="li-input" name="location" maxlength="128" autocomplete="off">
+                </div>
+            </div>
+            <div class="li-actions li-equipment-save">
+                <button class="h-btn h-btn--primary" type="submit">保存档案</button>
+                <span id="hint" class="li-muted">新仪器默认停用，保存后可绑定医生和项目。</span>
+            </div>
+        </form>
+
+        <section id="extra" hidden>
+            <h3 class="li-section-title">值守安排</h3>
+            <form class="li-inline" id="doctor">
+                <input class="li-input" required aria-label="检查医生 ID" placeholder="检查医生 ID" id="doctorId" pattern="[1-9][0-9]*" inputmode="numeric" maxlength="19">
+                <button class="h-btn h-btn--outline h-btn--small" type="submit">绑定医生</button>
+                <button class="h-btn h-btn--ghost h-btn--small" type="button" id="unbind">解除绑定</button>
+            </form>
+            <p class="li-muted">更换值守医生后，需由新医生在工作站确认上岗。</p>
+
+            <h3 class="li-section-title li-subgap">可执行项目</h3>
+            <div id="projects" class="li-actions"></div>
+            <form class="li-inline" id="link">
+                <input class="li-input" required aria-label="检查项目 ID" placeholder="检查项目 ID" id="project" pattern="[1-9][0-9]*" inputmode="numeric" maxlength="19">
+                <button class="h-btn h-btn--outline h-btn--small" type="submit">关联项目</button>
+            </form>
+
+            <h3 class="li-section-title li-subgap">启用管理</h3>
+            <div class="li-actions">
+                <span id="status" class="li-chip"></span>
+                <button id="toggle" class="h-btn h-btn--outline h-btn--small" type="button"></button>
+            </div>
+        </section>
+    </div>
 </dialog>
-<script src="equipment.js"></script>
+
+<div id="liToastStack" class="li-toast-stack" aria-live="polite"></div>
+<script src="/li/assets/ui.js?v=20261227j"></script>
+<script src="/li/assets/shell.js?v=20261227j"></script>
+<script src="/li/assets/site-auth.js?v=20261227j"></script>
+<script src="equipment.js?v=20261227j"></script>
+</body>
 </html>

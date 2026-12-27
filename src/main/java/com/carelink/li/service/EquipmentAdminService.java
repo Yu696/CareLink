@@ -108,7 +108,13 @@ public class EquipmentAdminService {
         if (doctor != null) {
             long dept = id(state(equipmentId).departmentId());
             yu.requireDepartment(auth,dept);
-            yu.qualify(new ExamLineMapper.Staff(doctor,dept));
+            if (yu.usesLocalExamSession(auth)) {
+                if (line.staff(doctor) == null) {
+                    throw new BizException(ErrorCode.FORBIDDEN, "检查医生当前不在岗或资格无效");
+                }
+            } else {
+                yu.qualify(new ExamLineMapper.Staff(doctor,dept));
+            }
         }
         return write(actor,key,"DOCTOR",Arrays.asList(equipmentId,doctor), () -> {
             var row = lock(equipmentId);

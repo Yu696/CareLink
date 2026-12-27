@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>药房发药工作站 · CareLink</title>
+    <link rel="stylesheet" href="/li/assets/reference.css?v=20261227j">
+    <link rel="stylesheet" href="/li/assets/ui.css?v=20261227j">
+    <link rel="stylesheet" href="pharmacy.css?v=20261227j">
+</head>
+<body data-page="pharmacy">
+<div id="app">
+    <div class="hospital-app">
+        <header id="liHeader" class="hospital-header"></header>
+        <div class="hospital-body">
+            <aside id="liSidebar" class="hospital-sidebar"></aside>
+            <main class="hospital-main">
+                <div class="page-content">
+                    <div class="portal-page-header">
+                        <div>
+                            <h2 class="portal-page-title">药房发药工作站</h2>
+                            <p class="portal-page-desc">候药叫号、药师审方、药费与发药，一站式完成药房调剂</p>
+                        </div>
+                        <div class="portal-page-actions">
+                            <label class="li-operator-field" for="pharmacistId">
+                                当前药师
+                                <input id="pharmacistId" name="pharmacistId" type="text" inputmode="numeric" maxlength="19" autocomplete="off" placeholder="药师编号" title="当前登录药师">
+                            </label>
+                            <button id="refreshBtn" class="h-btn h-btn--outline" type="button">刷新</button>
+                            <button id="callNextBtn" class="h-btn h-btn--primary" type="button">叫下一位</button>
+                        </div>
+                    </div>
+
+                    <div class="li-workspace li-pharmacy-workspace">
+                        <section class="h-card li-panel">
+                            <div class="li-card-title-row">
+                                <div>
+                                    <h3 class="li-card-title">候药队列</h3>
+                                    <p class="li-card-subtitle">按药房签到时间先后排序，优先处理等待时间最长的患者</p>
+                                </div>
+                                <button id="enqueueBtn" class="h-btn h-btn--outline h-btn--small" type="button">＋ 入队登记</button>
+                            </div>
+
+                            <div class="li-stats" aria-label="候药队列统计">
+                                <div class="li-stat"><span id="statTotal" class="li-stat-value">0</span><span class="li-stat-label">队列总人数</span></div>
+                                <div class="li-stat"><span id="statWaiting" class="li-stat-value">0</span><span class="li-stat-label">等待中</span></div>
+                                <div class="li-stat"><span id="statCalling" class="li-stat-value">0</span><span class="li-stat-label">叫号中</span></div>
+                                <div class="li-stat"><span id="statServing" class="li-stat-value">0</span><span class="li-stat-label">发药中</span></div>
+                            </div>
+
+                            <div class="li-toolbar">
+                                <label for="queueFilter">队列筛选</label>
+                                <select id="queueFilter" class="li-select" aria-label="按候药状态筛选">
+                                    <option value="">全部状态</option>
+                                    <option value="WAITING">待叫号</option>
+                                    <option value="CALLING">已叫号</option>
+                                    <option value="SERVING">发药中</option>
+                                    <option value="DONE">已完成</option>
+                                </select>
+                                <span id="queueCount" class="li-muted"></span>
+                            </div>
+
+                            <p id="queueError" class="li-alert li-alert--danger" role="alert" hidden></p>
+                            <div class="li-table-wrap">
+                                <table class="li-table li-queue-table">
+                                    <thead>
+                                    <tr>
+                                        <th>序号</th>
+                                        <th>处方号 / 患者</th>
+                                        <th>挂号 ID</th>
+                                        <th>状态</th>
+                                        <th>签到时间</th>
+                                        <th>叫号 / 完成</th>
+                                        <th class="is-center">操作</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody id="queueBody">
+                                    <tr><td colspan="7" class="li-empty">正在读取药房队列…</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+
+                        <aside class="h-card li-detail-panel" aria-live="polite">
+                            <div id="detailEmpty" class="li-empty">
+                                <div class="li-empty-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 64 64" width="58" height="58" fill="none" stroke="currentColor" stroke-width="2.2">
+                                        <rect x="10" y="10" width="44" height="44" rx="8"/>
+                                        <path d="M21 27h22M21 35h15M21 43h9"/>
+                                    </svg>
+                                </div>
+                                <span id="detailEmptyText">从左侧队列中选择一条候药记录<br>开始审方、药费与发药流程</span>
+                            </div>
+
+                            <div id="detailContent" hidden>
+                                <div class="li-card-title-row">
+                                    <div>
+                                        <h3 class="li-card-title">当前处方</h3>
+                                        <p class="li-card-subtitle"><span id="detailRxNo" class="li-code-badge"></span></p>
+                                    </div>
+                                    <span id="detailState" class="li-tag"></span>
+                                </div>
+                                <p id="readonlyHint" class="li-alert li-alert--info" hidden>该处方流程已结束，以下内容为只读记录。</p>
+
+                                <div class="li-kv-grid">
+                                    <div class="li-kv"><span class="label">患者 ID</span><span id="detailPatient" class="value"></span></div>
+                                    <div class="li-kv"><span class="label">挂号 ID</span><span id="detailRegistration" class="value"></span></div>
+                                    <div class="li-kv"><span class="label">签到时间</span><span id="detailCheckIn" class="value"></span></div>
+                                    <div class="li-kv"><span class="label">叫号 / 完成</span><span id="detailCall" class="value"></span></div>
+                                </div>
+
+                                <div class="li-card-section">
+                                    <h4 class="li-section-heading">AI 审方建议</h4>
+                                    <p class="li-muted">AI 意见仅作为辅助参考，不替代药师最终决定。</p>
+                                    <div class="li-actions">
+                                        <button id="aiBtn" class="h-btn h-btn--outline h-btn--small" type="button">生成 AI 审方意见</button>
+                                        <span class="li-operator-note">由本页顶部当前药师发起</span>
+                                    </div>
+                                    <div id="aiResult" class="li-result-panel"></div>
+                                </div>
+
+                                <div class="li-card-section">
+                                    <h4 class="li-section-heading">药师最终决定</h4>
+                                    <div class="li-form-grid">
+                                        <div class="li-field">
+                                            <label for="finalDecision">最终决定</label>
+                                            <select id="finalDecision" class="li-select">
+                                                <option value="">请选择最终决定</option>
+                                                <option value="PASS">PASS · 同意发药</option>
+                                                <option value="REJECT">REJECT · 驳回处方</option>
+                                            </select>
+                                        </div>
+                                        <div class="li-field">
+                                            <span class="li-label">操作药师</span>
+                                            <span class="li-operator-note">以当前登录药师身份记录</span>
+                                        </div>
+                                    </div>
+                                    <div class="li-field">
+                                        <label for="finalRemark">药师备注</label>
+                                        <textarea id="finalRemark" class="li-textarea" maxlength="500" rows="2" placeholder="可填写审方意见"></textarea>
+                                    </div>
+                                    <div class="li-actions">
+                                        <button id="decisionBtn" class="h-btn h-btn--outline h-btn--small" type="button">提交最终决定</button>
+                                        <span class="li-operator-note">REJECT 时必须填写驳回原因</span>
+                                    </div>
+                                    <div id="decisionResult" class="li-result-panel"></div>
+                                </div>
+
+                                <div class="li-card-section">
+                                    <h4 class="li-section-heading">药费单与发药</h4>
+                                    <div class="li-field">
+                                        <label for="payerUserId">付款账号</label>
+                                        <input id="payerUserId" class="li-input" type="text" inputmode="numeric" maxlength="19" autocomplete="off" placeholder="患者本人或有效代办账号">
+                                        <span class="li-help">创建药费单时使用，由付款账号所属系统完成付款确认。</span>
+                                    </div>
+                                    <div class="li-actions">
+                                        <button id="createPaymentBtn" class="h-btn h-btn--outline h-btn--small" type="button">创建药费单</button>
+                                    </div>
+
+                                    <div id="paymentBox" hidden>
+                                        <div class="li-field">
+                                            <label for="payOrderNo">缴费单号</label>
+                                            <input id="payOrderNo" class="li-input" type="text" autocomplete="off" placeholder="创建药费单后自动填入">
+                                            <span class="li-help">发药前将向缴费系统核验支付状态；未支付或退款后不能发药。</span>
+                                        </div>
+                                        <div class="li-actions">
+                                            <span id="payStatusTag"></span>
+                                            <button id="dispenseBtn" class="h-btn h-btn--primary h-btn--small" type="button">确认已缴费并发药</button>
+                                        </div>
+                                    </div>
+                                    <div id="dispenseResult" class="li-result-panel"></div>
+                                </div>
+                            </div>
+                        </aside>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+</div>
+
+<dialog id="enqueueDialog" class="li-dialog">
+    <div class="li-dialog-head">
+        <h3>药房入队登记</h3>
+        <button class="li-dialog-close" type="button" data-dialog-close aria-label="关闭">×</button>
+    </div>
+    <form id="enqueueForm" novalidate>
+        <div class="li-dialog-body">
+            <div class="li-field">
+                <label for="enqueuePrescriptionNo">处方号</label>
+                <input id="enqueuePrescriptionNo" class="li-input" type="text" maxlength="32" autocomplete="off" placeholder="请输入处方号">
+                <span class="li-help">患者需已完成药房签到，且处方未处于驳回、退回、取消或已发药状态。</span>
+            </div>
+            <p id="enqueueError" class="li-dialog-error" role="alert"></p>
+        </div>
+        <div class="li-dialog-foot">
+            <button class="h-btn h-btn--outline" type="button" data-dialog-close>取消</button>
+            <button id="enqueueSubmitBtn" class="h-btn h-btn--primary" type="submit">确认入队</button>
+        </div>
+    </form>
+</dialog>
+
+<div id="liToastStack" class="li-toast-stack" aria-live="polite"></div>
+<script src="/li/assets/ui.js?v=20261227j"></script>
+<script src="/li/assets/shell.js?v=20261227j"></script>
+<script src="/li/assets/site-auth.js?v=20261227j"></script>
+<script src="pharmacy.js?v=20261227j"></script>
+</body>
+</html>

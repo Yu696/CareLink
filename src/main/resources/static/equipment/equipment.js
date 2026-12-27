@@ -2,18 +2,56 @@
 const el = id => document.getElementById(id);
 const dialog = el('drawer');
 let token = '', rows = [], current = null, busy = false;
+const pendingKeys = new Map();
 
+function requestSignature(method, path, body) {
+  return method + '|' + path + '|' + JSON.stringify(body === undefined ? null : body);
+}
+
+/**
+ * 与管理接口通信：使用当前 ADMIN 工作站会话的 Bearer 令牌。
+ * 不确定结果（网络异常、5xx）时保留原 Idempotency-Key，同路径同载荷再次提交会复用该键；
+ * 明确的 4xx 拒绝才丢弃该键。
+ */
 async function api(path = '', method = 'GET', body) {
-  const headers = {Authorization: 'Bearer ' + token};
+  const headers = {Authorization: 'Bearer ' + token, Accept: 'application/json'};
+  let signature = null, idemKey = null;
   if (method !== 'GET') {
-    headers['Idempotency-Key'] = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+    signature = requestSignature(method, path, body);
+    if (!pendingKeys.has(signature)) {
+      pendingKeys.set(signature, Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'));
+    }
+    idemKey = pendingKeys.get(signature);
+    headers['Idempotency-Key'] = idemKey;
   }
-  if (body) headers['Content-Type'] = 'application/json';
-  const res = await fetch('/api/li/v1/admin/medical-equipments' + path, {
-    method, headers, body: JSON.stringify(body), cache: 'no-store', redirect: 'error'
-  });
-  const result = await res.json();
-  if (!res.ok || result.code !== 200) throw Error(result.message || '操作失败，请刷新状态');
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  let res, result = null;
+  try {
+    res = await fetch('/api/li/v1/admin/medical-equipments' + path, {
+      method, headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: 'no-store', redirect: 'error'
+    });
+  } catch (error) {
+    throw new Error('无法连接服务，操作结果未知；请先核对仪器列表后再重试同一操作');
+  }
+  try { result = await res.json(); } catch (ignore) {}
+  if (res.status === 401) {
+    window.location.replace('/exam/login.html');
+    throw new Error('登录已失效，请重新登录');
+  }
+  if (!res.ok || !result || result.code !== 200) {
+    let message = result && result.message ? result.message : ('操作失败（HTTP ' + res.status + '）');
+    if (result && result.traceId) message += ' · 追踪号 ' + result.traceId;
+    const error = new Error(message);
+    error.httpStatus = res.status;
+    if (idemKey && ((res.status >= 400 && res.status < 500)
+        || (res.status < 500 && result && result.code !== 200))) {
+      pendingKeys.delete(signature);
+    }
+    throw error;
+  }
+  if (idemKey) pendingKeys.delete(signature);
   return result.data;
 }
 
@@ -28,10 +66,8 @@ function job(work) {
       await work(event);
       el('message').textContent = '已连接 · ' + rows.length + ' 台仪器';
     } catch (err) {
-      const hint = err instanceof TypeError || err instanceof SyntaxError ? '连接异常，请先刷新核对保存结果。' : err.message;
-      el('message').textContent = hint;
-      el('error').textContent = hint;
-      if (el('workspace').hidden) token = '';
+      el('message').textContent = err.message;
+      el('error').textContent = err.message;
     } finally { busy = false; }
   };
 }
@@ -60,7 +96,8 @@ function render() {
     const first = node('td',m.equipName);
     first.append(node('small',m.equipCode));
     const status = node('td','');
-    status.append(node('span',state(m),m.assignable ? 'badge good' : 'badge'));
+    const tone = m.assignable ? 'success' : m.equipState === 'MAINTENANCE' ? 'warning' : 'info';
+    status.append(node('span',state(m),'status-tag status-tag--' + tone));
     const actions = node('td',''), edit = node('button','管理','plain');
     edit.onclick = job(async () => show(await api('/'+m.equipmentId)));
     actions.append(edit);
@@ -92,7 +129,7 @@ function show(data) {
       el('projects').append(remove);
     }
     el('toggle').textContent = current.enabled ? '停用仪器' : '启用仪器';
-    el('toggle').className = current.enabled ? 'warn' : '';
+    el('toggle').className = current.enabled ? 'h-btn h-btn--danger h-btn--small' : 'h-btn h-btn--primary h-btn--small';
     el('status').textContent = state(current)+' · 未完成 '+current.waitingCount+' 人';
   }
   if (!dialog.open) dialog.showModal();
@@ -104,14 +141,6 @@ async function save(path, body, method = 'PUT') {
   show(data);
   await reload();
 }
-el('access').onsubmit = job(async () => {
-  token = el('token').value.trim();
-  el('token').value = '';
-  await reload();
-  el('token').parentElement.hidden = el('access').querySelector('button').hidden = true;
-  el('workspace').hidden = el('add').disabled = el('exit').hidden = false;
-});
-el('exit').onclick = () => location.reload();
 el('reload').onclick = job(reload);
 el('search').oninput = el('filter').onchange = render;
 el('add').onclick = () => { if (!busy) { el('error').textContent=''; show(null); } };
@@ -124,3 +153,35 @@ el('link').onsubmit = job(() => save('/projects/'+el('project').value,{enabled:t
 el('toggle').onclick = job(async () => {
   if (!current.enabled || confirm('停用后将停止接收新患者，确认停用？')) await save('/enabled',{enabled:!current.enabled});
 });
+el('retryBoot').onclick = () => window.location.reload();
+
+(async function autoConnect() {
+  try {
+    const account = await SiteAuth.session();
+    if (!account) {
+      window.location.replace('/exam/login.html');
+      return;
+    }
+    if (!SiteAuth.hasRole(account, 'ADMIN')) {
+      window.location.replace('/exam/index.html');
+      return;
+    }
+    SiteAuth.applyHeader(account);
+    SiteAuth.bindLogout();
+    token = SiteAuth.token();
+    el('retryBoot').hidden = true;
+    el('workspace').hidden = el('add').disabled = false;
+    el('exit').hidden = false;
+    try {
+      await reload();
+      el('message').textContent = '已连接 · ' + rows.length + ' 台仪器';
+    } catch (error) {
+      el('message').textContent = error.message;
+      el('error').textContent = error.message;
+    }
+  } catch (error) {
+    el('message').textContent = error.message;
+    el('error').textContent = error.message;
+    el('retryBoot').hidden = false;
+  }
+})();

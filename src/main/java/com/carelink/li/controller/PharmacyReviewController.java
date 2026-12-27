@@ -1,12 +1,16 @@
 package com.carelink.li.controller;
 
 import com.carelink.li.common.Result;
+import com.carelink.li.config.SiteApiAuthInterceptor;
 import com.carelink.li.dto.AiReviewRequest;
 import com.carelink.li.dto.AiReviewResponse;
 import com.carelink.li.dto.ReviewDecisionRequest;
 import com.carelink.li.dto.ReviewDecisionResponse;
+import com.carelink.li.dto.SiteAuthDtos;
 import com.carelink.li.service.PharmacyReviewService;
+import com.carelink.li.service.SiteAuthService;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -37,7 +41,10 @@ public class PharmacyReviewController {
     @PostMapping("/decision")
     public Result<ReviewDecisionResponse> decision(
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestAttribute(name = SiteApiAuthInterceptor.ACCOUNT_ATTRIBUTE, required = false)
+            SiteAuthDtos.AccountView actor,
             @RequestBody(required = false) ReviewDecisionRequest request) {
+        SiteAuthService.requireSubmittedDoctor(actor, request == null ? null : request.pharmacistId());
         return Result.ok(pharmacyReviewService.decide(idempotencyKey, request));
     }
 }

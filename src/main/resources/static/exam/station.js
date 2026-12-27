@@ -23,10 +23,11 @@ function node(tag, text, className) {
 }
 
 function button(text, action, disabled = false) {
-  const el = node('button', text);
-  el.disabled = disabled;
-  el.onclick = job(action);
-  return el;
+    const el = node('button', text);
+    el.className = 'h-btn h-btn--outline h-btn--small';
+    el.disabled = disabled;
+    el.onclick = job(action);
+    return el;
 }
 
 function job(action) {
@@ -36,7 +37,7 @@ function job(action) {
     busy = true;
     $('error').textContent = $('modalError').textContent = '';
     $('status').textContent = '正在同步…';
-    const area = $('modal').open ? $('modal') : $('desk').hidden ? $('login') : $('desk');
+    const area = $('modal').open ? $('modal') : $('desk');
     area.inert = true;
     try {
       await action();
@@ -64,8 +65,12 @@ async function api(path, body, key) {
       redirect:'error', cache:'no-store', signal: AbortSignal.timeout(105000)
     });
     result = await response.json();
-  } catch {
-    throw Error(key ? '操作结果未知，请核实后重试同一操作，勿重复办理。' : '读取失败，请检查服务连接并刷新。');
+    } catch {
+      throw Error(key ? '操作结果未知，请核实后重试同一操作，勿重复办理。' : '读取失败，请检查服务连接并刷新。');
+    }
+  if (response.status === 401) {
+    window.location.replace('/exam/login.html');
+    throw Error('登录已失效，请重新登录。');
   }
   if (!response.ok || result.code !== 200) {
     throw Error((result.message || '操作失败') + (result.traceId ? ' · 追踪号 ' + result.traceId : ''));
@@ -99,7 +104,7 @@ function details(title, text) {
 }
 
 function entry(task) {
-  const row = node('div', '', 'row entry');
+  const row = node('div', '', 'li-entry');
   if ('started' in task) {
     row.append(details('总单 ' + task.examOrderId + ' · 分项 ' + task.examRequestId,
       label(task.reason) + ' · ' + (task.started ? labels.MANUAL_REVIEW : labels.REQUEST_CANCEL)));
@@ -134,7 +139,7 @@ function ready() {
 }
 
 function list(id, rows, empty) {
-  $(id).replaceChildren(...(rows.length ? rows.map(entry) : [node('div', empty, 'empty')]));
+  $(id).replaceChildren(...(rows.length ? rows.map(entry) : [node('div', empty, 'li-empty')]));
 }
 
 async function change(body, name, retry = false) {
@@ -157,14 +162,22 @@ async function change(body, name, retry = false) {
 function renderMachines(machines, current) {
   $('machines').replaceChildren(...machines.map(m => {
     const el = button('', () => refresh(m.equipmentId, view, 1));
+    el.classList.add('li-machine-card');
     el.append(details(m.name + ' · ' + m.equipmentId, (m.location || '位置未设置') +
       ' · ' + label(m.state) + (m.onDuty ? ' · 在岗' : ' · 离岗') + ' · 候检 ' + m.waitingCount));
     el.setAttribute('aria-pressed', m === machine);
     return el;
   }));
-  if (!machine) $('machines').append(node('p','暂无绑定的值班仪器','empty'));
+  if (!machine) $('machines').append(node('p','暂无绑定的值班仪器','li-empty'));
   $('selected').textContent = machine?.name || '未绑定仪器';
   $('call').disabled = !ready() || current.length > 0 || !machine.waitingCount;
+  $('call').title = !machine ? '暂无绑定的值班仪器'
+    : !machine.onDuty ? '当前仪器未在岗，请先返岗'
+    : machine.state === 'MAINTENANCE' ? '仪器维修中，不能叫号'
+    : machine.state === 'BUSY' ? '仪器正在执行检查，请先完成当前检查'
+    : current.length > 0 ? '当前还有叫号中或执行中的检查'
+    : !machine.waitingCount ? '当前仪器没有候检患者'
+    : '';
   $('events').replaceChildren();
   if (!machine) return;
   const equipmentId = machine.equipmentId;
@@ -196,19 +209,9 @@ async function refresh(id = machine?.equipmentId, nextView = view, nextPage = pa
   $('next').disabled = rows.length < pageSize;
   $('page').textContent = '第 ' + page + ' 页';
   lastSync = new Date().toLocaleTimeString('zh-CN', {hour12:false});
+  $('retryBoot').hidden = true;
 }
 
-$('access').onsubmit = job(async () => {
-  token = $('token').value.trim().replace(/^Bearer\s+/i,'');
-  doctorId = $('doctor').value;
-  if (!token) throw Error('请输入有效访问令牌。');
-  await refresh();
-  $('access').reset();
-  $('login').hidden = true;
-  $('exit').hidden = $('desk').hidden = false;
-  $('identity').textContent = '值班医生 · ' + doctorId;
-});
-$('exit').onclick = () => { if (!busy) location.reload(); };
 $('refresh').onclick = job(() => refresh());
 $('prev').onclick = job(() => refresh(undefined, view, page - 1));
 $('next').onclick = job(() => refresh(undefined, view, page + 1));
@@ -229,6 +232,7 @@ function openForm(id, title) {
   $('modal').showModal();
 }
 $('close').onclick = () => $('modal').close();
+document.querySelectorAll('[data-modal-close]').forEach(el => { el.onclick = () => { if (!busy) $('modal').close(); }; });
 $('modal').oncancel = event => { if (busy) event.preventDefault(); };
 $('receive').onclick = () => openForm('arrival', '接收检查分项');
 $('mode').onchange = () => {
@@ -279,3 +283,40 @@ $('report').onsubmit = job(async () => {
   $('modal').close();
   await refresh(undefined, 'HISTORY', 1);
 });
+
+$('retryBoot').onclick = () => window.location.reload();
+(async function autoConnect() {
+  try {
+    const account = await SiteAuth.session();
+    if (!account) {
+      window.location.replace('/exam/login.html');
+      return;
+    }
+    if (!SiteAuth.hasRole(account, 'EXAM_DOCTOR')) {
+      window.location.replace(SiteAuth.hasRole(account, 'ADMIN')
+        ? SiteAuth.equipmentPath : '/exam/login.html');
+      return;
+    }
+    SiteAuth.applyHeader(account);
+    SiteAuth.bindLogout();
+    token = SiteAuth.token();
+    doctorId = String(account.doctorId);
+    $('desk').hidden = false;
+    $('refresh').disabled = false;
+    $('identity').textContent = account.displayName + ' · 医生 ' + doctorId;
+    $('status').textContent = '正在读取…';
+    try {
+      await refresh();
+      $('error').textContent = '';
+      $('retryBoot').hidden = true;
+      $('status').textContent = '上次刷新 ' + (lastSync || '—');
+    } catch (error) {
+      $('error').textContent = error.message;
+      $('retryBoot').hidden = false;
+      $('status').textContent = '读取失败';
+    }
+  } catch (error) {
+    $('error').textContent = error.message;
+    $('retryBoot').hidden = false;
+  }
+})();
