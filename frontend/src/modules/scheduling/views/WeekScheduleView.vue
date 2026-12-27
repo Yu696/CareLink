@@ -1096,7 +1096,8 @@ function shiftDurationText(item: ScheduleView): string {
         <button type="button" class="sch-btn sch-btn-sm" @click="retryInit">重试</button>
       </div>
 
-      <SchSkeleton v-if="loading" :rows="6" />
+      <!-- 首次进入时先等待科室和目标周初始化，避免用空科室创建草稿。 -->
+      <SchSkeleton v-if="!loaded || loading" :rows="6" />
 
       <template v-else-if="!error">
         <div v-if="!plan" class="sch-empty">

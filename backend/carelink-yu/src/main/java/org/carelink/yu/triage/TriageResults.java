@@ -135,7 +135,12 @@ public class TriageResults implements TriageGateway {
         catch (BusinessException e) { return false; }
     }
     View view(Long id,Long actor) {
-        var s=store.get(store.parent("triage_result",id),actor,false);
+        Long session=store.parent("triage_result",id);
+        // 与生成任务锁定同一会话，避免轮询同时读到旧会话和已完成的新结果。
+        return store.tx.execute(tx->readView(id,store.get(session,actor,true)));
+    }
+
+    private View readView(Long id,Session s) {
         var risk=store.risk(s.sessionId(),s.inputVersion());
         var deps=new ArrayList<Dept>();
         var staff=new ArrayList<Doctor>();
@@ -168,7 +173,7 @@ public class TriageResults implements TriageGateway {
             var session=store.get(store.parent("triage_result",resultId),actor,true);
             if (!session.patientId().equals(patientId)) return new Validation(false,"NOT_ELIGIBLE");
             if (!resultId.equals(session.latestResultId())) return new Validation(false,"SUPERSEDED");
-            var v=view(resultId,actor);
+            var v=readView(resultId,session);
             if (v.expiresAt!=null && !v.expiresAt.isAfter(Instant.now())) return new Validation(false,"EXPIRED");
             if (!v.appointmentEnabled) return new Validation(false,"NOT_ELIGIBLE");
             if (v.departments.stream().noneMatch(d->d.departmentId.equals(departmentId)) ||

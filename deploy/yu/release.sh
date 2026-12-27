@@ -27,7 +27,8 @@ fetch() {
         digest=${!service}
         [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
         ref="ghcr.io/yu696/carelink-$service@$digest"
-        timeout 150 docker pull -q "$ref"
+        echo "Pulling $service image"
+        timeout 270 docker pull -q "$ref"
         [[ $(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref") == "$sha" ]] || exit 2
         echo "${service^^}_IMAGE=$ref" >> "$work/release"
     done
