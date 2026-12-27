@@ -1,0 +1,19 @@
+/* 药品与库存页面样式 */
+.li-drug-search { width: 240px; max-width: 100%; }
+.li-actions--compact { margin-top: 0; justify-content: flex-end; }
+.li-actions--compact .h-btn { flex-shrink: 0; }
+.li-drug-table { min-width: 760px; }
+.li-stock-items { display: flex; flex-direction: column; gap: 10px; }
+.li-stock-item { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 11px 13px; border: 1px solid #e8eef3; border-radius: 9px; background: #fafcfd; }
+.li-stock-item > div:first-child { min-width: 0; }
+.li-stock-qty { width: 150px; flex: 0 0 150px; }
+.li-result-table { margin-top: 14px; }
+.li-result-table .li-table { min-width: 520px; }
+.li-dialog-body .li-muted { margin: 0; line-height: 1.7; }
+.li-card-section .li-section-title { margin-top: 0; }
+@media (max-width: 760px) {
+    .li-drug-search { width: 100%; flex: 1 1 160px; }
+    .li-actions--compact { justify-content: flex-start; flex-basis: 100%; width: 100%; }
+    .li-stock-item { align-items: flex-start; flex-direction: column; gap: 8px; }
+    .li-stock-qty { width: 100%; flex-basis: auto; }
+}

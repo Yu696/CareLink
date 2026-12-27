@@ -1,0 +1,52 @@
+/* 仪器管理页面样式（叠加 reference.css / ui.css） */
+.li-access-card { padding: 22px 26px; display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
+.li-access-intro { display: flex; align-items: center; gap: 14px; flex: 1 1 420px; min-width: 0; }
+.li-access-intro .li-section-title { margin: 0 0 4px; }
+.li-access-intro .li-muted { margin: 0; line-height: 1.6; }
+.li-access-form { display: flex; align-items: flex-end; gap: 12px; flex: 1 1 420px; flex-wrap: wrap; }
+.li-access-form .li-field { flex: 1 1 260px; }
+.li-access-form .h-btn { min-height: 34px; }
+.li-toolbar--end { margin-bottom: 0; justify-content: flex-end; flex: 1 1 560px; }
+.li-toolbar--end .li-input { width: 260px; max-width: 100%; }
+.li-toolbar--end .li-select { width: 110px; min-width: 0; }
+.li-equipment-table { min-width: 880px; }
+.li-equipment-table td small { display: block; color: #909399; font-size: 12px; margin-top: 2px; }
+.li-equipment-table td:nth-child(6) { text-align: center; }
+.li-equipment-table td:last-child { text-align: center; white-space: nowrap; }
+.li-table-total { margin: 13px 0 0; }
+#workspace .h-card { padding-top: 22px; padding-bottom: 20px; }
+
+.li-dialog-body #error { margin: -4px 0 2px; }
+.li-dialog-body #error:empty { display: none; }
+.li-equipment-form { margin: 0; }
+.li-equipment-save { margin-top: 16px; }
+.li-equipment-save .li-muted { line-height: 1.7; }
+#extra { display: grid; gap: 4px; border-top: 1px solid var(--border-color); padding-top: 18px; }
+#extra[hidden] { display: none !important; }
+#extra .li-section-title { margin: 0 0 6px; }
+#extra .li-subgap { margin-top: 14px; }
+#extra .li-inline { align-items: center; }
+#extra .li-inline .li-input { width: 220px; max-width: 100%; }
+#extra .li-muted { margin: 4px 0 0; line-height: 1.7; }
+#projects { margin-top: 6px; gap: 8px; }
+#projects button { font-size: 12px; padding: 5px 11px; }
+#projects:empty { display: none; }
+#link { margin-top: 10px; }
+#extra .li-actions { margin-top: 0; }
+#extra #doctorId { flex: 0 1 220px; }
+#extra #doctor .h-btn { flex: 0 0 auto; }
+#drawer .li-dialog-body { display: grid; gap: 16px; }
+#drawer #profile { display: block; }
+
+@media (max-width: 900px) {
+    .li-toolbar--end { justify-content: flex-start; flex-basis: 100%; }
+    .li-access-card { padding: 18px 16px; gap: 16px; }
+    .li-access-form { flex-basis: 100%; }
+    .li-access-form .h-btn { width: 100%; }
+    .li-toolbar--end .li-input { width: 100%; flex: 1 1 200px; }
+}
+@media (max-width: 600px) {
+    .li-equipment-save { align-items: flex-start; flex-direction: column; }
+    #extra .li-inline .li-input { width: 100%; flex: 1 1 100%; }
+    #extra .li-inline .h-btn { flex: 1 1 auto; justify-content: center; }
+}

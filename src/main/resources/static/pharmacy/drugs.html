@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>药品与库存 · CareLink</title>
+    <link rel="stylesheet" href="/li/assets/reference.css?v=20261227j">
+    <link rel="stylesheet" href="/li/assets/ui.css?v=20261227j">
+    <link rel="stylesheet" href="drugs.css?v=20261227j">
+</head>
+<body data-page="drugs">
+<div id="app">
+    <div class="hospital-app">
+        <header id="liHeader" class="hospital-header"></header>
+        <div class="hospital-body">
+            <aside id="liSidebar" class="hospital-sidebar"></aside>
+            <main class="hospital-main">
+                <div class="page-content">
+                    <div class="portal-page-header">
+                        <div>
+                            <h2 class="portal-page-title">药品与库存</h2>
+                            <p class="portal-page-desc">查看药品目录与实时库存，支持批量库存校验和相互作用知识校验</p>
+                        </div>
+                        <div class="portal-page-actions">
+                            <input id="keyword" class="li-input li-drug-search" type="search" maxlength="128" placeholder="药名或药品编码" aria-label="搜索药品">
+                            <button id="searchBtn" class="h-btn h-btn--outline" type="button">查询</button>
+                            <button id="resetSearchBtn" class="h-btn h-btn--outline" type="button">重置</button>
+                        </div>
+                    </div>
+
+                    <div class="li-page-section">
+                        <div class="li-alert li-alert--info">
+                            <strong>校验说明：</strong>库存校验只比较当前库存，不锁定、不扣减库存；相互作用校验若提示“未完全覆盖”，表示知识库尚无该药对记录，不能据此当作“无相互作用”。
+                        </div>
+
+                        <section class="h-card">
+                            <div class="li-card-title-row">
+                                <div>
+                                    <h3 class="li-card-title">药品目录</h3>
+                                    <p id="drugCount" class="li-card-subtitle">正在读取药品目录…</p>
+                                </div>
+                                <div class="li-actions li-actions--compact">
+                                    <span id="selectedCount" class="li-muted">已选择 0 种</span>
+                                    <button id="stockCheckBtn" class="h-btn h-btn--outline h-btn--small" type="button" disabled>库存校验</button>
+                                    <button id="interactionCheckBtn" class="h-btn h-btn--outline h-btn--small" type="button" disabled>相互作用校验</button>
+                                    <button id="clearSelectionBtn" class="h-btn h-btn--ghost h-btn--small" type="button" disabled>清空选择</button>
+                                </div>
+                            </div>
+                            <p id="drugError" class="li-alert li-alert--danger" role="alert" hidden></p>
+                            <div class="li-table-wrap">
+                                <table class="li-table li-drug-table">
+                                    <thead>
+                                    <tr>
+                                        <th class="is-center"><input id="selectAll" class="li-checkbox" type="checkbox" aria-label="全选当前列表药品"></th>
+                                        <th>药品名称 / 规格</th>
+                                        <th>药品 ID</th>
+                                        <th>替代组</th>
+                                        <th class="is-right">单价</th>
+                                        <th class="is-right">当前库存</th>
+                                        <th class="is-center">操作</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody id="drugBody">
+                                    <tr><td colspan="7" class="li-empty">正在读取药品目录…</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+
+                        <section id="resultCard" class="h-card" hidden>
+                            <div class="li-card-title-row">
+                                <div>
+                                    <h3 id="resultTitle" class="li-card-title">校验结果</h3>
+                                    <p id="resultDesc" class="li-card-subtitle"></p>
+                                </div>
+                                <button id="clearResultBtn" class="h-btn h-btn--ghost h-btn--small" type="button">清空结果</button>
+                            </div>
+                            <div id="resultBody"></div>
+                        </section>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+</div>
+
+<dialog id="detailDialog" class="li-dialog">
+    <div class="li-dialog-head">
+        <h3 id="detailTitle">药品详情</h3>
+        <button class="li-dialog-close" type="button" data-dialog-close aria-label="关闭">×</button>
+    </div>
+    <div id="detailBody" class="li-dialog-body"></div>
+    <div class="li-dialog-foot">
+        <button class="h-btn h-btn--outline" type="button" data-dialog-close>关闭</button>
+    </div>
+</dialog>
+
+<dialog id="stockDialog" class="li-dialog li-dialog--wide">
+    <div class="li-dialog-head">
+        <h3>库存校验</h3>
+        <button class="li-dialog-close" type="button" data-dialog-close aria-label="关闭">×</button>
+    </div>
+    <form id="stockForm" novalidate>
+        <div class="li-dialog-body">
+            <p class="li-muted">为已选药品填写本次校验数量，系统将合计同一药品的数量并比较当前库存。</p>
+            <div id="stockItems" class="li-stock-items"></div>
+            <p id="stockError" class="li-dialog-error" role="alert"></p>
+        </div>
+        <div class="li-dialog-foot">
+            <button class="h-btn h-btn--outline" type="button" data-dialog-close>取消</button>
+            <button id="stockSubmitBtn" class="h-btn h-btn--primary" type="submit">开始校验</button>
+        </div>
+    </form>
+</dialog>
+
+<div id="liToastStack" class="li-toast-stack" aria-live="polite"></div>
+<script src="/li/assets/ui.js?v=20261227j"></script>
+<script src="/li/assets/shell.js?v=20261227j"></script>
+<script src="/li/assets/site-auth.js?v=20261227j"></script>
+<script src="drugs.js?v=20261227j"></script>
+</body>
+</html>

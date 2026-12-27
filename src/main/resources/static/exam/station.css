@@ -1,0 +1,59 @@
+/* 检查检验医生工作站页面样式（叠加 reference.css / ui.css） */
+.li-login-intro svg circle,
+.li-login-intro svg path {
+    fill: none;
+    stroke: #83e7d5;
+    stroke-width: 2.6;
+    stroke-linejoin: round;
+}
+.li-login-intro svg circle { opacity: .28; }
+.li-login-form .h-btn { width: 100%; margin-top: 2px; }
+.li-login-form .li-hint { color: #909399; font-size: 12px; line-height: 1.7; margin: 0; }
+
+#error:empty, #modalError:empty { display: none; }
+#error { margin: 0 0 16px; }
+#desk { display: block; }
+#desk[hidden] { display: none !important; }
+.li-exam-layout { margin-bottom: 24px; }
+.li-machine-panel .li-card-title-row { margin-bottom: 14px; }
+.li-machine-panel .li-actions { margin-top: 12px; }
+.li-machine-card .li-card-sub-label { display: block; }
+.li-station-panel { padding: 20px 24px; }
+.li-station-panel .li-card-subtitle { margin-top: 4px; }
+.li-station-panel .li-section-title { margin-top: 20px; }
+#current { display: flex; flex-direction: column; gap: 0; min-height: 16px; }
+#current .li-entry { background: #f7fdfd; border-color: #cdeeed; }
+#tasks { display: flex; flex-direction: column; gap: 0; }
+#tasks .li-entry { background: #fff; }
+.li-entry .li-tag { align-self: flex-start; }
+#retries .h-btn { color: #9a5a12; border-color: #f0c78f; background: #fff8ec; }
+#retries:empty { display: none; }
+#notice { margin: 14px 0 0; }
+#notice:empty { display: none; }
+#notice:not([hidden]) + #retries:empty { display: none; }
+.li-tabs button { font-size: 13px; }
+#tasks .li-empty, #current .li-empty { border: 1px dashed #e3edf0; border-radius: 10px; padding: 26px 12px; }
+#machines .li-empty { padding: 28px 10px; }
+#modal .li-dialog-head h3 { font-size: 17px; }
+#modal .li-dialog-body { padding-top: 18px; }
+#modalError { padding: 0 24px 16px; }
+#modal:not(:has(form:not([hidden]))) { display: none; }
+.li-dialog-body .li-hint { font-size: 12px; color: #909399; line-height: 1.7; }
+#fileStatus { font-size: 12px; }
+#subject { font-size: 13px; line-height: 1.7; margin: 0; }
+#file { padding: 5px 8px; line-height: 1.3; }
+#report textarea { width: 100%; }
+#machines .li-machine-card small { display: block; }
+
+@media (max-width: 760px) {
+    .li-login-card { display: block; }
+    .li-machine-panel { padding: 16px; }
+    .li-station-panel { padding: 16px; }
+    .li-login-form { padding: 22px 16px; }
+    .li-login-form .h-btn { width: 100%; }
+    #tasks .li-entry > div:first-child, #current .li-entry > div:first-child { min-width: 0; flex-basis: 100%; }
+    #current .li-entry button, #tasks .li-entry button { flex: 1 1 auto; justify-content: center; }
+    .li-entry { padding: 12px; }
+    .li-tabs { overflow-x: auto; }
+    .li-pager { justify-content: center; }
+}

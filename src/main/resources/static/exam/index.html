@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>检查检验工作站 · CareLink</title>
+    <link rel="stylesheet" href="/li/assets/reference.css?v=20261227j">
+    <link rel="stylesheet" href="/li/assets/ui.css?v=20261227j">
+    <link rel="stylesheet" href="station.css?v=20261227j">
+</head>
+<body data-page="exam">
+<div id="app">
+    <div class="hospital-app">
+        <header id="liHeader" class="hospital-header"></header>
+        <div class="hospital-body">
+            <aside id="liSidebar" class="hospital-sidebar"></aside>
+            <main class="hospital-main">
+                <div class="page-content">
+                    <div class="portal-page-header">
+                        <div>
+                            <h2 class="portal-page-title">检查检验工作站</h2>
+                            <p class="portal-page-desc">查看候检队列，完成叫号、检查执行和报告提交</p>
+                        </div>
+                        <div class="portal-page-actions">
+                            <span id="status" class="li-chip" role="status">尚未连接</span>
+                            <button id="refresh" class="h-btn h-btn--outline" type="button" disabled>刷新</button>
+                            <button id="call" class="h-btn h-btn--primary" type="button" disabled>叫下一位</button>
+                        </div>
+                    </div>
+
+                    <p id="error" class="li-alert li-alert--danger" role="alert"></p>
+                    <button id="retryBoot" class="h-btn h-btn--outline h-btn--small" type="button" hidden>重新加载</button>
+
+                    <div id="desk" hidden>
+                        <div class="li-exam-layout">
+                            <aside class="h-card li-machine-panel">
+                                <div class="li-card-title-row">
+                                    <div>
+                                        <h3 class="li-card-title">值班仪器</h3>
+                                        <p class="li-card-subtitle">选择仪器查看对应的候检队列</p>
+                                    </div>
+                                </div>
+                                <div id="machines" class="li-machine-list"></div>
+                                <div id="events" class="li-actions" aria-label="仪器状态操作"></div>
+                            </aside>
+
+                            <section class="h-card li-station-panel">
+                                <div class="li-card-title-row">
+                                    <div>
+                                        <h3 id="selected" class="li-card-title">未绑定仪器</h3>
+                                        <p id="identity" class="li-card-subtitle">正在读取值班信息…</p>
+                                    </div>
+                                    <button id="receive" class="h-btn h-btn--outline h-btn--small" type="button">＋ 接收分项</button>
+                                </div>
+
+                                <section id="notice" class="li-alert li-alert--success li-notice-box" aria-live="polite" hidden></section>
+                                <div id="retries" class="li-actions" aria-live="polite"></div>
+
+                                <h3 class="li-section-title">当前检查</h3>
+                                <div id="current"></div>
+
+                                <nav class="li-tabs" aria-label="任务视图">
+                                    <button type="button" data-view="WAITING" aria-pressed="true">候检队列</button>
+                                    <button type="button" data-view="HISTORY" aria-pressed="false">执行历史</button>
+                                    <button type="button" data-view="PENDING" aria-pressed="false">科室待撤销</button>
+                                </nav>
+                                <div id="tasks"></div>
+                                <div class="li-pager" id="pages">
+                                    <button id="prev" class="h-btn h-btn--outline h-btn--small" type="button">上一页</button>
+                                    <span id="page"></span>
+                                    <button id="next" class="h-btn h-btn--outline h-btn--small" type="button">下一页</button>
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+</div>
+
+<dialog id="modal" class="li-dialog">
+    <div class="li-dialog-head">
+        <h3 id="heading"></h3>
+        <button id="close" class="li-dialog-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <form id="arrival" class="li-dialog-form" hidden>
+        <div class="li-dialog-body">
+            <div class="li-field">
+                <label for="mode">操作</label>
+                <select id="mode" class="li-select">
+                    <option value="arrival">核验签到并入队分诊</option>
+                    <option value="enqueue">仅核验签到并入队</option>
+                    <option value="assign">为已入队分项分诊</option>
+                </select>
+            </div>
+            <div class="li-field" id="regLabel">
+                <label for="reg">挂号 ID</label>
+                <input id="reg" class="li-input" inputmode="numeric" pattern="[1-9][0-9]{0,18}" required>
+            </div>
+            <div class="li-field">
+                <label for="request">检查分项 ID</label>
+                <input id="request" class="li-input" inputmode="numeric" pattern="[1-9][0-9]{0,18}" required>
+            </div>
+            <p class="li-muted">请先在患者端完成缴费和分项签到。系统会校验签到、缴费及检查项目资格。</p>
+        </div>
+        <div class="li-dialog-foot">
+            <button class="h-btn h-btn--outline" type="button" data-modal-close>取消</button>
+            <button class="h-btn h-btn--primary" type="submit">确认接收</button>
+        </div>
+    </form>
+    <form id="report" class="li-dialog-form" hidden>
+        <div class="li-dialog-body">
+            <p id="subject" class="li-muted"></p>
+            <div class="li-field">
+                <label for="result">检查或检验结果</label>
+                <textarea id="result" class="li-textarea" rows="6" required></textarea>
+            </div>
+            <div class="li-field">
+                <label for="file">报告附件</label>
+                <input id="file" class="li-input" type="file" required>
+                <small id="fileStatus" class="li-help">提交时先上传附件，再保存结果。提交后不可覆盖。</small>
+            </div>
+        </div>
+        <div class="li-dialog-foot">
+            <button class="h-btn h-btn--outline" type="button" data-modal-close>取消</button>
+            <button class="h-btn h-btn--primary" type="submit">上传并提交结果</button>
+        </div>
+    </form>
+    <p id="modalError" class="li-dialog-error" role="alert"></p>
+</dialog>
+
+<div id="liToastStack" class="li-toast-stack" aria-live="polite"></div>
+<script src="/li/assets/ui.js?v=20261227j"></script>
+<script src="/li/assets/shell.js?v=20261227j"></script>
+<script src="/li/assets/site-auth.js?v=20261227j"></script>
+<script type="module" src="station.js?v=20261227j"></script>
+</body>
+</html>

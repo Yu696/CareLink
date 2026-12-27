@@ -1,0 +1,48 @@
+server:
+  port: ${SERVER_PORT:8081}
+
+carelink:
+  site:
+    # 8081 (server.port) is the pharmacy site; the exam site listens on this separate port.
+    exam-port: ${CARELINK_EXAM_PORT:8082}
+    # 首次部署的 ADMIN 工作站账号（没有公开的职工注册入口）。两者都留空则不创建。
+    bootstrap-admin:
+      username: ${CARELINK_SITE_ADMIN_USERNAME:}
+      password: ${CARELINK_SITE_ADMIN_PASSWORD:}
+      display-name: ${CARELINK_SITE_ADMIN_DISPLAY_NAME:系统管理员}
+  ai:
+    base-url: ${CARELINK_AI_BASE_URL:}
+    service-token: ${CARELINK_AI_SERVICE_TOKEN:}
+    connect-timeout-ms: ${CARELINK_AI_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${CARELINK_AI_READ_TIMEOUT_MS:75000}
+  shen:
+    base-url: ${CARELINK_SHEN_BASE_URL:}
+    service-token: ${CARELINK_SHEN_SERVICE_TOKEN:}
+    connect-timeout-ms: ${CARELINK_SHEN_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${CARELINK_SHEN_READ_TIMEOUT_MS:15000}
+
+spring:
+  application:
+    name: carelink-li-medtech
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          # 静态页面和资源不缓存，避免升级后浏览器继续使用旧 HTML。
+          no-store: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  datasource:
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:carelink_li}?serverTimezone=UTC&characterEncoding=utf8
+    username: ${DB_USERNAME:carelink_li}
+    password: ${DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      # 健康检查/启动取连接时最多等待 5 秒，避免数据库不可用时长时间挂起
+      connection-timeout: 5000
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
