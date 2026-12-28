@@ -133,6 +133,12 @@ public class PatientService {
         return actor == null ? List.of() : relations.activePatientIds(actor);
     }
 
+    /** 仅本人（已核验且有效，代办不算），供双通道签到等需区分操作人类型的场景使用。 */
+    public boolean isSelf(Long actor, Long patientId) {
+        return actor != null && patientId != null
+                && relations.countVerifiedActiveSelf(actor, patientId) >= 1;
+    }
+
     /** 同一就诊人下单/候补转单前锁定患者行，串行检查有效预约区间。 */
     public void lockPatient(Long patientId) {
         if (patientId != null) patients.lockById(patientId);

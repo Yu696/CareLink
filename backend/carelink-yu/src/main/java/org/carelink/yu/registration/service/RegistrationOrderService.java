@@ -159,10 +159,24 @@ public class RegistrationOrderService {
 
     @Transactional
     public OrderView checkIn(Long id) {
-        LoginUser login = SecurityUtils.currentUser();
         RegistrationOrder order = orders.lockById(id);
         if (order == null) throw new BusinessException(ErrorCode.ORDER_NOT_FOUND);
-        requireDoctorOrAdmin(login, order);
+        Long actor = SecurityUtils.currentUser().userId();
+        return checkInLocked(order, actor, resolveCheckInChannel(actor, order), null);
+    }
+
+    /** R020 内部版：沈组经 X-Actor-User-Id 传实际操作人账号，remark 仅落审计。 */
+    @Transactional
+    public OrderView checkInInternal(Long id, Long actorUserId, String remark) {
+        RegistrationOrder order = orders.lockById(id);
+        if (order == null) throw new BusinessException(ErrorCode.ORDER_NOT_FOUND);
+        return checkInLocked(order, actorUserId, resolveCheckInChannel(actorUserId, order), remark);
+    }
+
+    private OrderView checkInLocked(RegistrationOrder order, Long actor, String operatorType, String remark) {
+        if (OrderStatus.CHECKED_IN.name().equals(order.getStatus())) {
+            return toView(order);
+        }
         if (!OrderStatus.RESERVED.name().equals(order.getStatus())) {
             throw new BusinessException(ErrorCode.ORDER_STATE_CONFLICT);
         }
@@ -171,35 +185,49 @@ public class RegistrationOrderService {
         }
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         int updated = orders.update(null, Wrappers.<RegistrationOrder>lambdaUpdate()
-                .eq(RegistrationOrder::getId, id)
+                .eq(RegistrationOrder::getId, order.getId())
                 .eq(RegistrationOrder::getVersion, order.getVersion())
                 .eq(RegistrationOrder::getStatus, OrderStatus.RESERVED.name())
                 .set(RegistrationOrder::getStatus, OrderStatus.CHECKED_IN.name())
                 .set(RegistrationOrder::getCheckedInAt, now)
                 .set(RegistrationOrder::getVersion, order.getVersion() + 1));
         if (updated != 1) throw new BusinessException(ErrorCode.ORDER_STATE_CONFLICT);
-        return toView(orders.selectById(id));
+        log.info("R020 check-in actor={} operatorType={} remark={} orderId={}",
+                actor, operatorType, remark, order.getId());
+        return toView(orders.selectById(order.getId()));
     }
 
     @Transactional
     public OrderView visitComplete(Long id) {
-        LoginUser login = SecurityUtils.currentUser();
         RegistrationOrder order = orders.lockById(id);
         if (order == null) throw new BusinessException(ErrorCode.ORDER_NOT_FOUND);
-        requireDoctorOrAdmin(login, order);
+        requireDoctorOrAdmin(SecurityUtils.currentUser(), order);
+        return completeVisitLocked(order);
+    }
+
+    /** R021 内部版：仅本人接诊医生可完诊。 */
+    @Transactional
+    public OrderView visitCompleteInternal(Long id, Long actorUserId) {
+        RegistrationOrder order = orders.lockById(id);
+        if (order == null) throw new BusinessException(ErrorCode.ORDER_NOT_FOUND);
+        requireAttendingDoctor(actorUserId, order);
+        return completeVisitLocked(order);
+    }
+
+    private OrderView completeVisitLocked(RegistrationOrder order) {
         if (!OrderStatus.CHECKED_IN.name().equals(order.getStatus())) {
             throw new BusinessException(ErrorCode.ORDER_STATE_CONFLICT, "签到后才能完成就诊");
         }
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         int updated = orders.update(null, Wrappers.<RegistrationOrder>lambdaUpdate()
-                .eq(RegistrationOrder::getId, id)
+                .eq(RegistrationOrder::getId, order.getId())
                 .eq(RegistrationOrder::getVersion, order.getVersion())
                 .eq(RegistrationOrder::getStatus, OrderStatus.CHECKED_IN.name())
                 .set(RegistrationOrder::getStatus, OrderStatus.VISITED.name())
                 .set(RegistrationOrder::getVisitFinishedAt, now)
                 .set(RegistrationOrder::getVersion, order.getVersion() + 1));
         if (updated != 1) throw new BusinessException(ErrorCode.ORDER_STATE_CONFLICT);
-        return toView(orders.selectById(id));
+        return toView(orders.selectById(order.getId()));
     }
 
     @Transactional
@@ -274,6 +302,34 @@ public class RegistrationOrderService {
             }
             if (doctorId != null) query.eq(RegistrationOrder::getDoctorId, doctorId);
         }
+        if (departmentId != null) query.eq(RegistrationOrder::getDepartmentId, departmentId);
+        if (visitDate != null) query.eq(RegistrationOrder::getVisitDate, visitDate);
+        if (orderNo != null && !orderNo.isBlank()) query.eq(RegistrationOrder::getOrderNo, orderNo);
+        if (status != null && !status.isBlank()) query.eq(RegistrationOrder::getStatus, status);
+        if (payStatus != null && !payStatus.isBlank()) query.eq(RegistrationOrder::getPayStatus, payStatus);
+        query.orderByDesc(RegistrationOrder::getCreateTime).orderByDesc(RegistrationOrder::getId);
+        Page<RegistrationOrder> result = orders.selectPage(new Page<>(page, size), query);
+        List<OrderView> items = result.getRecords().stream().map(RegistrationOrderService::toView).toList();
+        return new PageResult<>(items, page, size, result.getTotal());
+    }
+
+    /** R024 内部版：沈组医生工作台按本人出诊查询订单，X-Actor-User-Id 必须映射到医生且与 doctorId 一致。 */
+    public PageResult<OrderView> listOrdersInternal(Long actorUserId, Long patientId, Long doctorId,
+                                                    Long departmentId, LocalDate visitDate, String orderNo,
+                                                    String status, String payStatus, int page, int size) {
+        validatePaging(page, size);
+        if (status != null && !status.isBlank() && !validOrderStatus(status)) {
+            throw new BusinessException(ErrorCode.REG_INVALID, "status 不合法");
+        }
+        if (payStatus != null && !payStatus.isBlank() && !validPayStatus(payStatus)) {
+            throw new BusinessException(ErrorCode.REG_INVALID, "payStatus 不合法");
+        }
+        Long myDoctorId = scheduleGateway.doctorIdOfUser(actorUserId);
+        if (myDoctorId == null) throw new BusinessException(ErrorCode.FORBIDDEN);
+        if (doctorId != null && !doctorId.equals(myDoctorId)) throw new BusinessException(ErrorCode.FORBIDDEN);
+
+        var query = Wrappers.<RegistrationOrder>lambdaQuery().eq(RegistrationOrder::getDoctorId, myDoctorId);
+        if (patientId != null) query.eq(RegistrationOrder::getPatientId, patientId);
         if (departmentId != null) query.eq(RegistrationOrder::getDepartmentId, departmentId);
         if (visitDate != null) query.eq(RegistrationOrder::getVisitDate, visitDate);
         if (orderNo != null && !orderNo.isBlank()) query.eq(RegistrationOrder::getOrderNo, orderNo);
@@ -440,6 +496,21 @@ public class RegistrationOrderService {
     }
 
     // ---------- helpers ----------
+
+    /** R020 双通道：患者本人自助，或接诊医生代签。管理员、护士等不可代签。 */
+    private String resolveCheckInChannel(Long actorUserId, RegistrationOrder order) {
+        if (patients.isSelf(actorUserId, order.getPatientId())) return "PATIENT";
+        requireAttendingDoctor(actorUserId, order);
+        return "DOCTOR";
+    }
+
+    private void requireAttendingDoctor(Long actorUserId, RegistrationOrder order) {
+        Long doctorId = scheduleGateway.doctorIdOfUser(actorUserId);
+        if (doctorId == null || !doctorId.equals(order.getDoctorId())
+                || !scheduleGateway.outpatientQualified(doctorId, order.getDepartmentId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+    }
 
     private void requireDoctorOrAdmin(LoginUser login, RegistrationOrder order) {
         if (login.hasRole("ADMIN")) return;
