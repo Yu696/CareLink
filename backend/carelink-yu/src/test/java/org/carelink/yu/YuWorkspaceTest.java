@@ -30,7 +30,6 @@ class YuWorkspaceTest {
     static final String SHEN=UUID.randomUUID().toString(), LI=UUID.randomUUID().toString();
     static final String PASS=UUID.randomUUID().toString(), T="/api/v1/triage";
     static HttpServer server;
-    static final javax.crypto.SecretKey GRANT=io.jsonwebtoken.Jwts.SIG.HS256.key().build();
     @TempDir static Path root;
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
@@ -101,7 +100,6 @@ class YuWorkspaceTest {
         p.add("carelink.ai.base-url",()->"http://127.0.0.1:"+server.getAddress().getPort());
         p.add("DEEPSEEK_API_KEY",()->"test");
         p.add("DEEPSEEK_MODEL",()->"deepseek-flash");
-        p.add("CARELINK_SHEN_GRANT_KEY",()->Base64.getEncoder().encodeToString(GRANT.getEncoded()));
         p.add("carelink.services.shen",()->SHEN);
         p.add("carelink.services.li",()->LI);
         p.add("carelink.demo-password",()->PASS);
@@ -158,17 +156,50 @@ class YuWorkspaceTest {
         mvc.perform(get("/api/v1/files/"+file.get("fileId").asText()).header("Authorization",login("demo_admin")))
                 .andExpect(status().isForbidden());
     }
-    @Test void grantBoundToPatientAndEncounter() throws Exception {
-        var grant=io.jsonwebtoken.Jwts.builder().issuer("carelink-shen").subject("1003").audience().add("carelink-yu").and()
-                .issuedAt(new Date()).expiration(new Date(System.currentTimeMillis()+60000))
-                .claim("purpose","INPATIENT_RECORD").claim("scope","patient:read")
-                .claim("items",List.of(Map.of("patientId","2001","encounterId","45"))).signWith(GRANT).compact();
-        for(String id:List.of("45","46")) {
-            var response=data(post("/internal/v1/patients/verify-access").header("X-Service-Token",SHEN)
-                    .header("X-CareLink-Grant",grant).header("X-Actor-User-Id","1003").contentType("application/json")
-                    .content(JSON.writeValueAsBytes(Map.of("patientId",2001,"encounterId",id,"purpose","INPATIENT_RECORD"))));
-            assertThat(response.get("allowed").asBoolean()).isEqualTo(id.equals("45"));
+    private ResultActions basic(String service, String actor, String params) throws Exception {
+        return mvc.perform(get("/internal/v1/patients/2001/basic?purpose="+params)
+                .header("X-Service-Token",service).header("X-Actor-User-Id",actor));
+    }
+
+    @Test @org.springframework.transaction.annotation.Transactional
+    void inpatientAccessRequiresShenActiveStaffAndBasis() throws Exception {
+        String record="INPATIENT_RECORD&encounterId=45";
+        String application="INPATIENT_APPLICATION";
+        for (var path:List.of(record,application+"&applicationId=91",application+"&intakeRef=INT-91"))
+            basic(SHEN,"1003",path).andExpect(status().isOk()).andExpect(jsonPath("$.data.patientId").value("2001"));
+        for (var path:List.of("INPATIENT_RECORD",record.replace("45","0"),application,
+                application+"&applicationId=-1",record+"&registrationId=999999999","NURSING&encounterId=45"))
+            basic(SHEN,"1003",path).andExpect(status().isForbidden());
+        for (var actor:List.of("1002","1005","9999999"))
+            basic(SHEN,actor,record).andExpect(status().isForbidden());
+        basic(LI,"1003",record).andExpect(status().isForbidden());
+        mvc.perform(get("/internal/v1/patients/2001/basic?purpose="+record).header("X-Service-Token",SHEN))
+                .andExpect(status().isForbidden());
+        db.update("insert into nurse(id,user_id,employee_no,department_id,nurse_type,gender) values(3999,1007,'TEST-N',201,'BOTH','UNKNOWN')");
+        basic(SHEN,"1007","NURSING&encounterId=45").andExpect(status().isOk());
+        db.update("update nurse set nurse_type='OUTPATIENT' where id=3999");
+        basic(SHEN,"1007","NURSING&encounterId=45").andExpect(status().isForbidden());
+        db.update("update sys_user set status='DISABLED' where id=1003");
+        basic(SHEN,"1003",record).andExpect(status().isForbidden());
+    }
+
+    @Test void inpatientPrecheckAndBatchSharePolicy() throws Exception {
+        for(var key:List.of(SHEN,LI)) {
+            var result=data(post("/internal/v1/patients/verify-access").header("X-Service-Token",key)
+                    .header("X-Actor-User-Id","1003").contentType("application/json")
+                    .content(JSON.writeValueAsBytes(Map.of("patientId",2001,"encounterId",45,"purpose","INPATIENT_RECORD"))));
+            assertThat(result.path("allowed").asBoolean()).isEqualTo(key.equals(SHEN));
         }
+        String url="/internal/v1/patients/batch";
+        var item=Map.of("patientId",2001,"encounterId",45);
+        mvc.perform(post(url).header("X-Service-Token",SHEN).header("X-Actor-User-Id","1003")
+                .contentType("application/json").content(JSON.writeValueAsBytes(Map.of(
+                        "purpose","INPATIENT_RECORD","items",List.of(item)))))
+                .andExpect(status().isOk());
+        mvc.perform(post(url).header("X-Service-Token",SHEN).header("X-Actor-User-Id","1003")
+                .contentType("application/json").content(JSON.writeValueAsBytes(Map.of(
+                        "purpose","INPATIENT_RECORD","items",List.of(item,Map.of("patientId",2002))))))
+                .andExpect(status().isForbidden());
     }
 
     @Test void aiScopes() throws Exception {

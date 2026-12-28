@@ -81,7 +81,7 @@ $response.data
 | 调用场景 | 身份及约束 |
 | --- | --- |
 | 服务间调用余组 `/internal/v1/**` | 使用 `X-Service-Token` 原值，不加 `Bearer ` 前缀。服务凭据只在后端或私有测试工具使用 |
-| 患者资料 | `basic`、`verify-access`、`batch`、`self` 还要传 `X-Actor-User-Id`。正式调用从已认证用户取得，不信任浏览器自填的操作人。按用途携带挂号、住院或申请依据，涉及住院授权时由沈组提供匹配的短期 `X-CareLink-Grant` |
+| 患者资料 | `basic`、`verify-access`、`batch`、`self` 还要传 `X-Actor-User-Id`。正式调用从已认证用户取得，不信任浏览器自填的操作人。按用途携带挂号、住院或申请依据，住院用途由沈组先验业务归属，余组验操作人角色与业务依据，详见 [03 授权规则](03_服务间公共接口.md#患者用途与必填组合) |
 | 用户操作 `/api/v1/**` | 受保护接口使用 `Authorization: Bearer <用户登录令牌>`。签到、完成就诊等操作需要对应用户权限，服务令牌不能替代 |
 | 缴费写入 | 建单、退款、关单传 `Idempotency-Key`。同一请求结果未知时用原键和原请求体重试，新操作换新键。只有本组获授权的业务类型可读写 |
 | 公共 AI | `POST /internal/v1/ai/structured` 使用 `schemaVersion="1"`。流式对话走 `POST /internal/v1/ai/chat/stream`。只发脱敏的虚构数据，调用方无需持有模型密钥 |

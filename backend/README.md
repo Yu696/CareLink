@@ -71,7 +71,7 @@ export const enabledRoles = () => request<Role[]>('GET', '/roles?status=ENABLED'
 
 网关仅提供 `/api/v1/**`、`/api/inpatient/v1/**`、`/api/li/v1/**`。网关会丢弃外部自报的身份头，并通过余组 AUTH-04 检查受保护请求，AUTH-04 本身只转发一次。沈、李组可以在受信网络通过 AUTH-04 复核 Bearer 凭证，仍需按资源校验业务关系。暂不分发余组 JWT 签名密钥。
 
-COM-01 的服务凭据与用户登录凭据独立。当前先以环境变量 `CARELINK_SERVICE_TOKEN` 配置至少 32 个字符的随机值，调用方以 `X-Service-Token` 携带，仅限受信网络的账号查询。未配置时拒绝请求。该接入方式待三组确认，不能直接复用于需患者授权声明的内部入口。
+服务凭据与用户登录凭据独立。分别设置 `CARELINK_SHEN_TOKEN` 和 `CARELINK_LI_TOKEN`，使用不同的至少 32 位随机值。调用方以 `X-Service-Token` 携带。患者接口另传经登录身份核验的 `X-Actor-User-Id`。沈组先验证住院业务归属，余组校验账号、岗位与业务依据。详见 [三组接口约定](../docs/三组联合设计/03_服务间公共接口.md#患者用途与必填组合)。
 
 <a id="mysql"></a>
 ## 4. 连接真实 MySQL、Redis 和 Nacos

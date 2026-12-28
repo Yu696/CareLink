@@ -41,7 +41,7 @@ public class PatientService {
 
     private final PatientMapper patients;
     private final UserPatientRelationMapper relations;
-    private final org.carelink.yu.auth.InpatientGrant inpatient;
+    private final org.springframework.jdbc.core.JdbcTemplate db;
     private final UserMapper users;
     private final RegistrationOrderMapper orders;
 
@@ -50,6 +50,11 @@ public class PatientService {
     /** BASE-02：校验操作账号对就诊人的访问权。 */
     public AccessCheck verifyAccess(Long actor, Long patientId, AccessPurpose purpose,
                                     Long registrationId, Long encounterId, Long applicationId) {
+        return verifyAccess(actor, patientId, purpose, registrationId, encounterId, applicationId, null);
+    }
+
+    public AccessCheck verifyAccess(Long actor, Long patientId, AccessPurpose purpose,
+                                    Long registrationId, Long encounterId, Long applicationId, String intakeRef) {
         if (patientId == null || purpose == null) throw new BusinessException(ErrorCode.COMMON_INVALID);
         if (actor == null) return AccessCheck.denied(patientId);
         Patient patient = patients.selectById(patientId);
@@ -72,9 +77,44 @@ public class PatientService {
             }
             return new AccessCheck(true, patientId, null);
         }
-        if (inpatient.allows(actor,patientId,purpose.name(),registrationId,encounterId,applicationId))
-            return new AccessCheck(true,patientId,null);
-        return AccessCheck.denied(patientId);
+        // 沈组校验本地业务记录归属和责任范围。余组校验服务、人员及业务依据。
+        if (org.carelink.yu.auth.ServiceIdentity.current() != org.carelink.yu.auth.ServiceIdentity.SHEN
+                || !hasInpatientBasis(patientId, purpose, registrationId, encounterId, applicationId, intakeRef)
+                || !isActiveClinician(actor, purpose)) {
+            return AccessCheck.denied(patientId);
+        }
+        return new AccessCheck(true, patientId, null);
+    }
+
+    private boolean hasInpatientBasis(Long patientId, AccessPurpose purpose, Long registrationId,
+                                      Long encounterId, Long applicationId, String intakeRef) {
+        if (applicationId != null && applicationId <= 0 || encounterId != null && encounterId <= 0) return false;
+        if (registrationId != null) {
+            var order = orders.selectById(registrationId);
+            if (order == null || !Objects.equals(patientId, order.getPatientId())
+                    || !OrderStatus.valueOf(order.getStatus()).validForVisit()) return false;
+        }
+        return switch (purpose) {
+            case INPATIENT_RECORD, NURSING -> encounterId != null;
+            case INPATIENT_APPLICATION -> applicationId != null || registrationId != null
+                    || (intakeRef != null && intakeRef.matches("[A-Za-z0-9_.:-]{1,64}"));
+            default -> false;
+        };
+    }
+
+    private boolean isActiveClinician(Long actor, AccessPurpose purpose) {
+        String role = purpose == AccessPurpose.NURSING ? "NURSE" : "DOCTOR";
+        return db.queryForObject("""
+                SELECT COUNT(*) FROM sys_user u
+                JOIN sys_user_role ur ON ur.user_id=u.id
+                JOIN sys_role r ON r.id=ur.role_id
+                WHERE u.id=? AND u.status='ENABLED' AND u.deleted=0 AND r.status='ENABLED' AND r.role_code=?
+                AND ((r.role_code='DOCTOR' AND EXISTS (
+                    SELECT 1 FROM doctor d WHERE d.user_id=u.id AND d.deleted=0 AND d.status='ACTIVE'))
+                 OR (r.role_code='NURSE' AND EXISTS (
+                    SELECT 1 FROM nurse n WHERE n.user_id=u.id AND n.deleted=0 AND n.status='ACTIVE'
+                    AND n.nurse_type IN ('INPATIENT','BOTH'))))
+                """, Integer.class, actor, role) > 0;
     }
 
     /** BASE-02：组内调用。REGISTRATION/TRIAGE 要求登录人与患者存在 ACTIVE 关系。 */
@@ -101,7 +141,12 @@ public class PatientService {
     /** BASE-03：按用途裁剪患者基础资料，调用前重新验权。 */
     public PatientBasic getBasic(Long actor, Long patientId, AccessPurpose purpose,
                                  Long registrationId, Long encounterId, Long applicationId) {
-        AccessCheck access = verifyAccess(actor, patientId, purpose, registrationId, encounterId, applicationId);
+        return getBasic(actor, patientId, purpose, registrationId, encounterId, applicationId, null);
+    }
+
+    public PatientBasic getBasic(Long actor, Long patientId, AccessPurpose purpose,
+                                 Long registrationId, Long encounterId, Long applicationId, String intakeRef) {
+        AccessCheck access = verifyAccess(actor, patientId, purpose, registrationId, encounterId, applicationId, intakeRef);
         if (!access.allowed()) throw new BusinessException(ErrorCode.COMMON_FORBIDDEN);
         Patient patient = requirePatient(patientId);
         return basic(patient, purpose);
@@ -144,6 +189,8 @@ public class PatientService {
         List<PatientBasic> result = new ArrayList<>();
         for (var item : items) {
             if (item == null || item.patientId() == null) throw new BusinessException(ErrorCode.COMMON_INVALID);
+            if (parsed == AccessPurpose.INPATIENT_APPLICATION && item.applicationId() == null)
+                throw new BusinessException(ErrorCode.COMMON_FORBIDDEN);
             AccessCheck access = verifyAccess(actor, item.patientId(), parsed,
                     item.registrationId(), item.encounterId(), item.applicationId());
             if (!access.allowed()) throw new BusinessException(ErrorCode.COMMON_FORBIDDEN);

@@ -33,7 +33,7 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain security(HttpSecurity http, AuthService auth, ObjectMapper json,
-                                 ServiceCredentials credentials, org.carelink.yu.auth.InpatientGrant grants) throws Exception {
+                                 ServiceCredentials credentials) throws Exception {
         var filter = new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
@@ -61,8 +61,6 @@ public class SecurityConfig {
                     var caller = credentials.authenticate(req);
                     var service = UsernamePasswordAuthenticationToken.authenticated(caller, null,
                             List.of(new SimpleGrantedAuthority("SERVICE_" + caller.name())));
-                    if (caller == org.carelink.yu.auth.ServiceIdentity.SHEN)
-                        service.setDetails(grants.parse(req.getHeader("X-CareLink-Grant")));
                     SecurityContextHolder.getContext().setAuthentication(service);
                 } else if (req.getHeader("Authorization") != null
                         && !path.equals("/api/v1/auth/login") && !path.equals("/api/v1/auth/register")) {

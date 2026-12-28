@@ -25,7 +25,7 @@ public class InternalPatientController {
     private final PatientService patients;
 
     public record AccessRequest(Long patientId, String purpose, Long registrationId,
-                                Long encounterId, Long applicationId) {}
+                                Long encounterId, Long applicationId, String intakeRef) {}
 
     public record BatchResult(List<PatientBasic> items) {}
 
@@ -35,10 +35,11 @@ public class InternalPatientController {
                                       @RequestParam(required = false) Long registrationId,
                                       @RequestParam(required = false) Long encounterId,
                                       @RequestParam(required = false) Long applicationId,
+                                      @RequestParam(required = false) String intakeRef,
                                       @RequestHeader(value = "X-Actor-User-Id", required = false) Long actor) {
         AccessPurpose parsed = parsePurpose(purpose);
         return Result.ok(patients.getBasic(requireActor(actor), patientId, parsed,
-                registrationId, encounterId, applicationId), MDC.get("traceId"));
+                registrationId, encounterId, applicationId, intakeRef), MDC.get("traceId"));
     }
 
     @PostMapping("/verify-access")
@@ -46,7 +47,7 @@ public class InternalPatientController {
                                             @RequestHeader(value = "X-Actor-User-Id", required = false) Long actor) {
         AccessPurpose parsed = parsePurpose(input.purpose());
         return Result.ok(patients.verifyAccess(requireActor(actor), input.patientId(), parsed,
-                input.registrationId(), input.encounterId(), input.applicationId()), MDC.get("traceId"));
+                input.registrationId(), input.encounterId(), input.applicationId(), input.intakeRef()), MDC.get("traceId"));
     }
 
     @PostMapping("/batch")

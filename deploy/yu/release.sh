@@ -52,10 +52,6 @@ JWT_KEY=$(cat ../../secrets/jwt_key)
 SHEN_TOKEN=$(cat ../../secrets/shen_token)
 LI_TOKEN=$(cat ../../secrets/li_token)
 DEEPSEEK_API_KEY=
-export SHEN_GRANT_KEY=
-if [[ -s ../../secrets/shen_grant_key ]]; then
-    SHEN_GRANT_KEY=$(cat ../../secrets/shen_grant_key)
-fi
 if [[ -s ../../secrets/deepseek_api_key ]]; then
     DEEPSEEK_API_KEY=$(cat ../../secrets/deepseek_api_key)
 fi
