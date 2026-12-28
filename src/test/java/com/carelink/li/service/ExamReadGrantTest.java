@@ -39,7 +39,7 @@ class ExamReadGrantTest {
             samples.load(in);
         }
         var path = Path.of(getClass().getResource("/exam-grant/public.pem").toURI());
-        var grants = new ExamReadGrant(path.toString(),
+        var grants = new ExamReadGrant(path.toString(), "shen-test-01",
                 Clock.fixed(Instant.ofEpochSecond(1700000100), ZoneOffset.UTC));
         var service = new ExamReportService(mapper, null, null, null, null, null,
                 mock(PlatformTransactionManager.class));
@@ -89,6 +89,25 @@ class ExamReadGrantTest {
         mvc.perform(read(REPORTS,name)).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(403)).andExpect(jsonPath("$.traceId").value("exam-test-"+name));
         verifyNoInteractions(mapper);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"noKid", "wrongKid", "blankKid", "blankSub", "emptySub", "numberSub",
+            "missingSub", "badPatient", "badRegistration", "numberRegistration"})
+    void rejectsInvalidKeyIdOrIdentityBeforeReading(String name) throws Exception {
+        for (String path : List.of(REPORTS, LABS, ONE)) {
+            mvc.perform(read(path, name)).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value(403));
+        }
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void acceptsNonNumericAccountWithMatchingKeyId() throws Exception {
+        when(mapper.find(101)).thenReturn(completed("CHECK"));
+        mvc.perform(read(ONE, "account")).andExpect(status().isOk())
+                .andExpect(request().attribute("examReadScope", new ReadScope(11, 88)))
+                .andExpect(jsonPath("$.data.examResult").value("synthetic result"));
     }
 
     @Test

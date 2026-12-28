@@ -30,13 +30,16 @@ public final class ExamReadGrant {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private final RSASSAVerifier verifier;
     private final Clock clock;
+    private final String expectedKid;
 
     @Autowired
-    public ExamReadGrant(@Value("${CARELINK_EXAM_GRANT_PUBLIC_KEY_PATH:}") String path) {
-        this(path, Clock.systemUTC());
+    public ExamReadGrant(@Value("${CARELINK_EXAM_GRANT_PUBLIC_KEY_PATH:}") String path,
+                         @Value("${CARELINK_EXAM_GRANT_KID:}") String expectedKid) {
+        this(path, expectedKid, Clock.systemUTC());
     }
 
-    ExamReadGrant(String path, Clock clock) {
+    ExamReadGrant(String path, String expectedKid, Clock clock) {
+        this.expectedKid = expectedKid;
         this.clock = clock;
         this.verifier = load(path);
     }
@@ -64,11 +67,14 @@ public final class ExamReadGrant {
         String compact = headers.nextElement();
         if (headers.hasMoreElements() || compact.length() > 8192 ||
                 !compact.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")) throw denied();
-        if (verifier == null) throw new BizException(ErrorCode.UNAVAILABLE, "检查报告授权公钥未配置或不可用");
+        if (verifier == null || expectedKid.isBlank()) {
+            throw new BizException(ErrorCode.UNAVAILABLE, "检查报告授权公钥或标识未配置或不可用");
+        }
         try {
             var jwt = JWSObject.parse(compact);
             var header = jwt.getHeader();
-            if (!JWSAlgorithm.RS256.equals(header.getAlgorithm()) || !header.isBase64URLEncodePayload()
+            if (!expectedKid.equals(header.getKeyID()) || !JWSAlgorithm.RS256.equals(header.getAlgorithm())
+                    || !header.isBase64URLEncodePayload()
                     || header.getCriticalParams() != null || !jwt.verify(verifier)) throw denied();
             JsonNode claims = JSON.readTree(jwt.getPayload().toBytes());
             JsonNode audience = claims.path("aud");
@@ -81,7 +87,8 @@ public final class ExamReadGrant {
             long expires = seconds(claims.path("exp"));
             if (issued > now || expires <= now || expires - issued > 300
                     || (claims.has("nbf") && seconds(claims.get("nbf")) > now)) throw denied();
-            id(claims.path("sub"));
+            String accountId = claims.path("sub").textValue();
+            if (accountId == null || accountId.isBlank()) throw denied();
             var scope = new ReadScope(id(claims.path("registrationId")), id(claims.path("patientId")));
             request.setAttribute("examReadScope", scope);
             return scope;

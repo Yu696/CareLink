@@ -130,7 +130,7 @@ class ExamReportServiceTest {
     void separateListsAndRequireServiceAndScope() {
         String token = UUID.randomUUID().toString();
         var request = new org.springframework.mock.web.MockHttpServletRequest();
-        var api = new ExamReportController(service, new ExamReadGrant(""), token);
+        var api = new ExamReportController(service, new ExamReadGrant("", ""), token);
         assertEquals(401,assertThrows(BizException.class, () -> api.one(null,request,"101")).code());
         assertEquals(403,assertThrows(BizException.class, () -> api.one("Bearer "+token,request,"101")).code());
         when(mapper.list(11,88,"CHECK")).thenReturn(List.of(task));
