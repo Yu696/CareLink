@@ -10,6 +10,8 @@ async function login(page: Page, username: string, password: string) {
 }
 
 test('患者新增本人建档、普通挂号下单、查看订单并退号', async ({ page }) => {
+  // Match the public HTTP deployment, unlike localhost's secure context.
+  await page.addInitScript(() => Object.defineProperty(crypto, 'randomUUID', { value: undefined }))
   const name = '页面测试' + randomUUID().slice(0, 4)
   await login(page, 'demo_patient', process.env.CARELINK_DEMO_PASSWORD!)
   await page.goto('/patients')
@@ -18,6 +20,16 @@ test('患者新增本人建档、普通挂号下单、查看订单并退号', as
   await page.getByRole('button', { name: '新增本人 / 代办建档' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.getByLabel('姓名', { exact: true }).fill(name)
+  const birthDate = page.getByLabel('出生日期')
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
+  await expect(birthDate).toHaveAttribute('max', today)
+  const tomorrow = new Date(today)
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1)
+  await birthDate.fill(tomorrow.toISOString().slice(0, 10))
+  expect(await birthDate.evaluate((input: HTMLInputElement) => input.validity.rangeOverflow)).toBe(true)
+  await birthDate.fill(today)
+  expect(await birthDate.evaluate((input: HTMLInputElement) => input.checkValidity())).toBe(true)
+  await birthDate.clear()
   await page.getByRole('dialog').getByRole('button', { name: '保存' }).click()
   await expect(page.getByText(name).first()).toBeVisible()
 

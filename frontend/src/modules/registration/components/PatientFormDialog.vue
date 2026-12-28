@@ -2,7 +2,7 @@
 import { reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { registrationApi } from '../api'
-import { genderLabels, insuranceLabels, relationTypeLabels } from '../labels'
+import { genderLabels, insuranceLabels, relationTypeLabels, shanghaiDate } from '../labels'
 import type { PatientCreatePayload, PatientEditPayload, PatientView } from '../types'
 
 const props = defineProps<{
@@ -110,7 +110,7 @@ async function submit() {
           </select>
         </label>
         <label v-if="mode === 'create' || admin" class="reg-field">出生日期
-          <input v-model="form.birthDate" class="reg-input" type="date">
+          <input v-model="form.birthDate" class="reg-input" type="date" :max="shanghaiDate()">
         </label>
         <label v-if="mode === 'create'" class="reg-field">证件号
           <input v-model="form.idCard" class="reg-input" maxlength="512" placeholder="选填，不对外返回">

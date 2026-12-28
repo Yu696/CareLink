@@ -6,6 +6,7 @@ import PatientPicker from '../../../shared/PatientPicker.vue'
 import { usePatient, type TriageSource } from '../../../shared/patient'
 import OfferCard from '../components/OfferCard.vue'
 import { registrationApi } from '../api'
+import { registrationKey } from '../requestKey'
 import { formatTime, money, shanghaiDate, timeRange } from '../labels'
 import type { CreateOrderPayload, DepartmentOption, OfferView, SlotView } from '../types'
 import '../registration.css'
@@ -147,11 +148,11 @@ async function submitOrder() {
   }
   busy.value = true
   error.value = ''
-  const payload = buildPayload()
-  const fingerprint = JSON.stringify(payload)
-  if (!orderKeys.has(fingerprint)) orderKeys.set(fingerprint, crypto.randomUUID())
-  const key = orderKeys.get(fingerprint)!
   try {
+    const payload = buildPayload()
+    const fingerprint = JSON.stringify(payload)
+    const key = orderKeys.get(fingerprint) ?? registrationKey()
+    orderKeys.set(fingerprint, key)
     const created = await registrationApi.createOrder(payload, key)
     orderKeys.delete(fingerprint)
     origin.value = null
@@ -162,8 +163,8 @@ async function submitOrder() {
     await router.push({ path: '/pay/' + created.payOrderNo, query: { registrationId: created.registrationId } })
   } catch (e) {
     confirmOpen.value = false
-    error.value = (e as Error).message
     await loadOffers()
+    error.value = (e as Error).message
   } finally {
     busy.value = false
   }

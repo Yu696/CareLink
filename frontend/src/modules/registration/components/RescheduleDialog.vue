@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { registrationApi } from '../api'
+import { registrationKey } from '../requestKey'
 import { formatTime, money, shanghaiDate } from '../labels'
 import type { OfferView, OrderView, RescheduleView } from '../types'
 
@@ -18,7 +19,7 @@ const error = ref('')
 const targetScheduleId = ref('')
 const targetSlotId = ref('')
 const reason = ref('')
-const key = ref(crypto.randomUUID())
+const key = ref('')
 
 const selectedOffer = computed(() => offers.value.find(o => o.scheduleId === targetScheduleId.value))
 const slots = computed(() => (selectedOffer.value?.slots || []).filter(s =>
@@ -31,7 +32,7 @@ async function load() {
   targetScheduleId.value = ''
   targetSlotId.value = ''
   reason.value = ''
-  key.value = crypto.randomUUID()
+  key.value = ''
   try {
     const result = await registrationApi.listOffers({
       startDate: shanghaiDate(), availableOnly: 'true', page: 1, size: 100,
@@ -55,6 +56,7 @@ async function submit() {
   }
   busy.value = true
   try {
+    key.value ||= registrationKey()
     const result = await registrationApi.rescheduleOrder(props.order.registrationId, {
       targetScheduleId: targetScheduleId.value,
       targetSlotId: targetSlotId.value,
