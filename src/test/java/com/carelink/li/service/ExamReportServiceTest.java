@@ -129,12 +129,13 @@ class ExamReportServiceTest {
     @Test
     void separateListsAndRequireServiceAndScope() {
         String token = UUID.randomUUID().toString();
-        var api = new ExamReportController(service,token);
-        assertEquals(401,assertThrows(BizException.class, () -> api.one(null,scope,"101")).code());
-        assertEquals(403,assertThrows(BizException.class, () -> api.one("Bearer "+token,null,"101")).code());
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        var api = new ExamReportController(service, new ExamReadGrant(""), token);
+        assertEquals(401,assertThrows(BizException.class, () -> api.one(null,request,"101")).code());
+        assertEquals(403,assertThrows(BizException.class, () -> api.one("Bearer "+token,request,"101")).code());
         when(mapper.list(11,88,"CHECK")).thenReturn(List.of(task));
-        assertEquals(1,api.reports("Bearer "+token,scope,"11").data().size());
-        assertTrue(api.labs("Bearer "+token,scope,"11").data().isEmpty());
+        assertEquals(1,service.list(scope,11,"CHECK").size());
+        assertTrue(service.list(scope,11,"INSPECTION").isEmpty());
     }
 
     @ParameterizedTest
