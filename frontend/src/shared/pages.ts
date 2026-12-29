@@ -22,7 +22,7 @@ const core: Page[] = [
 ]
 const modules = import.meta.glob<Page[]>('../modules/*/routes.ts', { eager: true, import: 'default' })
 export const pages = [...core, ...Object.values(modules).flat()].sort((a,b) => (a.order ?? 100) - (b.order ?? 100))
-const paths = new Set(['/login','/register'])
+const paths = new Set(['/login','/register','/workspaces'])
 for (const page of pages) {
   if (paths.has(page.path) || !page.path.startsWith('/') || (page.area !== 'account' && !page.roles?.length))
     throw new Error('页面路径重复或未声明权限 ' + page.path)
@@ -35,6 +35,12 @@ export function canOpen(path: string, roles: string[]) {
   return pages.some(p => p.path === path && allowed(p, roles))
 }
 export function landing(roles: string[]) {
+  if (roles.some(role => ['DOCTOR','EXAM_DOCTOR','PHARMACIST','NURSE','QC_OFFICER'].includes(role))) {
+    return '/workspaces'
+  }
+  return localLanding(roles)
+}
+export function localLanding(roles: string[]) {
   if (roles.includes('PATIENT')) return '/home'
   const target = roles.includes('ADMIN') ? '/admin/scheduling' : '/clinic/visits'
   return canOpen(target, roles) ? target : '/'

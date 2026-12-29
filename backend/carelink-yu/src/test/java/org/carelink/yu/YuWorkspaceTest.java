@@ -102,6 +102,9 @@ class YuWorkspaceTest {
         p.add("DEEPSEEK_MODEL",()->"deepseek-flash");
         p.add("carelink.services.shen",()->SHEN);
         p.add("carelink.services.li",()->LI);
+        p.add("carelink.sso.shen",()->"https://shen.test/auth/callback");
+        p.add("carelink.sso.exam",()->"https://li.test/exam/login.html");
+        p.add("carelink.sso.pharmacy",()->"https://li.test:8443/pharmacy/login.html");
         p.add("carelink.demo-password",()->PASS);
         p.add("carelink.files-root",()->root.toString());
         p.add("spring.datasource.url",()->"jdbc:h2:mem:yu_workspace;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
@@ -118,6 +121,64 @@ class YuWorkspaceTest {
     }
     MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder q,String token,Object body) throws Exception {
         return q.header("Authorization",token).contentType("application/json").content(JSON.writeValueAsBytes(body));
+    }
+
+    private MockHttpServletRequestBuilder exchange(String service, String code) throws Exception {
+        return post("/internal/v1/auth/exchange").header("X-Service-Token",service)
+                .contentType("application/json").content(JSON.writeValueAsBytes(Map.of("code",code)));
+    }
+
+    @Test void ssoWorkspaces() throws Exception {
+        String doctor=login("demo_doctor"), patient=login("demo_patient");
+        String issue="/api/v1/auth/sso/code", targets="/api/v1/auth/sso/targets";
+        String me="/internal/v1/auth/me";
+        var selection=Map.of("target","outpatient");
+        mvc.perform(get(targets)).andExpect(status().isUnauthorized());
+        assertThat(data(get(targets).header("Authorization",patient)).size()).isZero();
+        mvc.perform(json(post(issue),patient,selection)).andExpect(status().isForbidden());
+        mvc.perform(json(post(issue),doctor,Map.of("target","pharmacy"))).andExpect(status().isForbidden());
+        assertThat(data(get(targets).header("Authorization",doctor)).toString())
+                .isEqualTo("[\"outpatient\",\"inpatient\",\"exam\"]");
+        var ticket=data(json(post(issue),doctor,selection));
+        assertThat(ticket.path("callback").asText()).isEqualTo("https://shen.test/auth/callback");
+        assertThat(ticket.path("expiresIn").asInt()).isEqualTo(60);
+        String code=ticket.get("code").asText();
+        mvc.perform(exchange("invalid",code)).andExpect(status().isForbidden());
+        mvc.perform(exchange(LI,code)).andExpect(status().isUnauthorized());
+        var result=data(exchange(SHEN,code));
+        mvc.perform(exchange(SHEN,code)).andExpect(status().isUnauthorized());
+        String token=result.path("token").asText();
+        assertThat(result.at("/user/userId").asText()).isEqualTo("1003");
+        assertThat(data(get(me).header("X-Service-Token",SHEN).header("X-Workspace-Token",token))
+                .path("target").asText()).isEqualTo("outpatient");
+        mvc.perform(get(me).header("X-Service-Token",LI).header("X-Workspace-Token",token))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/auth/me").header("Authorization","Bearer "+token)).andExpect(status().isUnauthorized());
+        var exam=data(json(post(issue),doctor,Map.of("target","exam")));
+        assertThat(data(exchange(LI,exam.get("code").asText())).at("/user/target").asText()).isEqualTo("exam");
+        String unused=data(json(post(issue),doctor,selection)).get("code").asText();
+        mvc.perform(post("/internal/v1/auth/logout").header("X-Service-Token",SHEN)
+                .header("X-Workspace-Token",token)).andExpect(status().isOk());
+        mvc.perform(exchange(SHEN,unused)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/auth/me").header("Authorization",doctor)).andExpect(status().isUnauthorized());
+    }
+
+    @Test @org.springframework.transaction.annotation.Transactional
+    void ssoChecksStaffAtExchange() throws Exception {
+        String pharmacy=login("demo_pharmacy"), doctor=login("demo_doctor");
+        String issue="/api/v1/auth/sso/code", targets="/api/v1/auth/sso/targets";
+        db.update("INSERT INTO doctor(id,user_id,employee_no,gender,title,status) VALUES(3906,1006,'SSO06','FEMALE','药师','ACTIVE')");
+        db.update("INSERT INTO doctor_department(id,doctor_id,department_id,is_primary,outpatient_enabled,status) VALUES(3907,3906,201,1,0,'ENABLED')");
+        assertThat(data(get(targets).header("Authorization",pharmacy)).toString()).isEqualTo("[\"pharmacy\"]");
+        var ticket=data(json(post(issue),pharmacy,Map.of("target","pharmacy")));
+        assertThat(ticket.get("callback").asText()).isEqualTo("https://li.test:8443/pharmacy/login.html");
+        db.update("UPDATE doctor SET status='INACTIVE' WHERE id=3906");
+        mvc.perform(exchange(LI,ticket.get("code").asText())).andExpect(status().isForbidden());
+        db.update("UPDATE doctor_department SET outpatient_enabled=0 WHERE doctor_id=3001");
+        mvc.perform(json(post(issue),doctor,Map.of("target","outpatient"))).andExpect(status().isForbidden());
+        String nurse=login("demo_nurse");
+        db.update("INSERT INTO nurse(id,user_id,employee_no,department_id,nurse_type,gender) VALUES(3997,1007,'SSO07',201,'BOTH','FEMALE')");
+        assertThat(data(get(targets).header("Authorization",nurse)).toString()).isEqualTo("[\"inpatient\"]");
     }
 
     @Test void accounts() throws Exception {

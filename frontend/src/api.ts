@@ -65,6 +65,9 @@ export async function request<T>(method: string, url: string, data?: unknown, ke
   return result.data
 }
 export const api = {
+  workspaceTargets: () => request<string[]>('GET', '/auth/sso/targets'),
+  workspaceCode: (target: string) =>
+    request<{code: string; target: string; callback: string; expiresIn: number}>('POST', '/auth/sso/code', { target }),
   login: (username: string, password: string) =>
     request<{ token: string }>('POST', '/auth/login', { username, password }),
   register: (username: string, password: string, phone?: string) =>

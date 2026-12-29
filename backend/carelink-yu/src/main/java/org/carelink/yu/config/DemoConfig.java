@@ -29,6 +29,10 @@ public class DemoConfig {
                 var entry = data.get(id);
                 return entry != null && entry.until().isAfter(Instant.now()) ? entry.value() : null;
             }
+            public String take(String id) {
+                var entry = data.remove(id);
+                return entry != null && entry.until().isAfter(Instant.now()) ? entry.value() : null;
+            }
             public void remove(String id) { data.remove(id); }
         };
     }

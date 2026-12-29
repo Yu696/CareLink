@@ -30,6 +30,9 @@ services:
       CARELINK_JWT_KEY: ${JWT_KEY:?}
       CARELINK_SHEN_TOKEN: ${SHEN_TOKEN:?}
       CARELINK_LI_TOKEN: ${LI_TOKEN:?}
+      CARELINK_SSO_SHEN: "${CARELINK_SSO_SHEN-http://39.107.38.237:8080/auth/callback}"
+      CARELINK_SSO_EXAM: "${CARELINK_SSO_EXAM-https://server.taild7e10a.ts.net/exam/login.html}"
+      CARELINK_SSO_PHARMACY: "${CARELINK_SSO_PHARMACY-https://server.taild7e10a.ts.net:8443/pharmacy/login.html}"
       CARELINK_FILES_ROOT: /app/uploads
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_MODEL: deepseek-flash

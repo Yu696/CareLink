@@ -19,6 +19,7 @@ public class RedisConfig {
                 redis.opsForValue().set(PREFIX + id, version, ttl);
             }
             public String get(String id) { return redis.opsForValue().get(PREFIX + id); }
+            public String take(String id) { return redis.opsForValue().getAndDelete(PREFIX + id); }
             public void remove(String id) { redis.delete(PREFIX + id); }
         };
     }

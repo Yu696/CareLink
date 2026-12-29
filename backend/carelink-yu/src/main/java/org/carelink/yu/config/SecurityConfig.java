@@ -87,12 +87,14 @@ public class SecurityConfig {
                                 "/internal/v1/nurses", "/internal/v1/nurses/*", "/internal/v1/nurses/by-user/*",
                                 "/internal/v1/pay/orders/*")
                         .hasAnyAuthority("SERVICE_SHEN", "SERVICE_LI")
-                        .requestMatchers(HttpMethod.POST, "/internal/v1/doctors/search",
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/auth/exchange", "/internal/v1/auth/logout",
+                                "/internal/v1/doctors/search",
                                 "/internal/v1/pay/orders", "/internal/v1/pay/orders/*/close",
                                 "/internal/v1/pay/refunds")
                         .hasAnyAuthority("SERVICE_SHEN", "SERVICE_LI")
                         .requestMatchers("/internal/v1/patients/**", "/internal/v1/notifications/**",
                                 "/internal/v1/registration/**", "/internal/v1/ai/**").hasAnyAuthority("SERVICE_SHEN", "SERVICE_LI")
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/auth/me").hasAnyAuthority("SERVICE_SHEN", "SERVICE_LI")
                         .requestMatchers("/internal/**").denyAll()
                         .requestMatchers("/api/v1/users/**", "/api/v1/roles/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/**").authenticated()

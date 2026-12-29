@@ -43,13 +43,35 @@ public class JwtUtils {
 
     public record Identity(long userId, String sessionId) {}
 
+    // A workspace JWT shares the original session and expiry but cannot authenticate to the public API.
+    public String workspaceToken(String bearer, ServiceIdentity service, String target) {
+        var original = claims(bearer, ISSUER);
+        return Jwts.builder().issuer(ISSUER + "-sso").subject(original.getSubject()).id(original.getId())
+                .expiration(original.getExpiration()).issuedAt(original.getIssuedAt())
+                .audience().add(service.name()).and().claim("target", target).signWith(key).compact();
+    }
+
+    public record Workspace(long userId, String sessionId, String target, Instant expiresAt) {}
+
+    public Workspace workspace(String bearer, ServiceIdentity service) {
+        var jwt = claims(bearer, ISSUER + "-sso");
+        if (jwt.getAudience() == null || !jwt.getAudience().contains(service.name())) throw invalid();
+        return new Workspace(Long.parseLong(jwt.getSubject()), jwt.getId(), jwt.get("target", String.class),
+                jwt.getExpiration().toInstant());
+    }
+
     public Identity parse(String bearer) {
+        var claims = claims(bearer, ISSUER);
+        return new Identity(Long.parseLong(claims.getSubject()), claims.getId());
+    }
+
+    private io.jsonwebtoken.Claims claims(String bearer, String issuer) {
         if (bearer == null || !bearer.startsWith("Bearer ")) throw invalid();
         try {
-            var claims = Jwts.parser().verifyWith(key).requireIssuer(ISSUER).build()
+            var claims = Jwts.parser().verifyWith(key).requireIssuer(issuer).build()
                     .parseSignedClaims(bearer.substring(7)).getPayload();
-            if (claims.getId() == null || claims.getExpiration() == null) throw invalid();
-            return new Identity(Long.parseLong(claims.getSubject()), claims.getId());
+            if (claims.getId() == null || claims.getExpiration() == null || claims.getSubject() == null) throw invalid();
+            return claims;
         } catch (JwtException | IllegalArgumentException e) {
             throw invalid();
         }

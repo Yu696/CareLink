@@ -21,6 +21,7 @@ const router = createRouter({
   routes: [
     { path: '/login', component: auth, meta: { guest: true, title: '登录' } },
     { path: '/register', component: auth, meta: { guest: true, title: '注册患者账号' } },
+    { path: '/workspaces', component: () => import('./Workspaces.vue'), meta: { title: '工作台' } },
     { path: '/', component: Shell, children: pages.map(page => ({
       path: page.path, component: page.component, meta: { title: page.title, page }
     })) },
@@ -34,6 +35,7 @@ router.beforeEach(async to => {
   }
   if (to.meta.guest) return session.user ? landing(session.user.roles) : true
   if (!session.user) return '/login'
+  if (to.path === '/workspaces') return true
   const page = pages.find(p => p === to.meta.page)
   if (!page || !allowed(page, session.user.roles)) return '/'
 })
