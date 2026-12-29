@@ -80,6 +80,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/register").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/files").hasAnyAuthority("SERVICE_SHEN", "SERVICE_LI")
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/files/*").hasAnyAuthority("SERVICE_SHEN", "SERVICE_LI")
                         .requestMatchers("/internal/v1/files/**", "/internal/v1/nurses/**").hasAuthority("SERVICE_SHEN")
                         .requestMatchers(HttpMethod.GET, "/internal/v1/users/*",
                                 "/internal/v1/departments", "/internal/v1/departments/*",

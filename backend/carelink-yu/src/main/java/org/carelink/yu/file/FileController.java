@@ -6,6 +6,7 @@ import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.carelink.common.*;
 import org.carelink.yu.auth.SecurityUtils;
+import org.carelink.yu.auth.ServiceIdentity;
 import org.carelink.yu.config.RequestReplay;
 import org.carelink.yu.file.FileService.FileView;
 import org.slf4j.MDC;
@@ -47,12 +48,16 @@ public class FileController {
 
     @PostMapping("/internal/v1/files")
     public Result<FileView> archive(@RequestParam MultipartFile file, @RequestParam String bizType,
-            @RequestParam Long bizId, @RequestHeader("X-Actor-User-Id") Long actor,
+            @RequestParam Long bizId, @RequestHeader(value="X-Actor-User-Id",required=false) Long actor,
             @RequestHeader("Idempotency-Key") String key) throws Exception {
+        var caller=ServiceIdentity.current();
+        FileService.requireInternalType(caller,bizType);
+        if (caller==ServiceIdentity.SHEN && actor==null) throw new BusinessException(ErrorCode.COMMON_INVALID);
+        Long uploader=caller==ServiceIdentity.LI ? FileService.LI_SERVICE_UPLOADER : actor;
         var hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file.getBytes()));
         var input=Arrays.asList(file.getOriginalFilename(),bizType,bizId,hash);
-        return view(replay.once("SHEN:COM-12:"+actor,key,input,FileView.class,
-                ()->files.save(file,bizType,bizId,actor).file()));
+        return view(replay.once(caller.name()+":COM-12:"+uploader,key,input,FileView.class,
+                ()->files.save(file,bizType,bizId,uploader).file()));
     }
 
     @GetMapping("/internal/v1/files/{fileId}")

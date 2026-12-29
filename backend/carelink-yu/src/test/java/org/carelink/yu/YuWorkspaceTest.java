@@ -201,6 +201,40 @@ class YuWorkspaceTest {
             db.update("update doctor_department set outpatient_enabled=1 where id=3101");
         }
     }
+    @Test void liReportUploadAndMetadataOnly() throws Exception {
+        String url="/internal/v1/files";
+        var part=new MockMultipartFile("file","report","application/octet-stream","模拟报告".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String key="a".repeat(64);
+        var file=data(multipart(url).file(part).param("bizType","REPORT").param("bizId","501")
+                .header("X-Service-Token",LI).header("Idempotency-Key",key));
+        assertThat(file.get("fileId").isTextual()).isTrue();
+        assertThat(file.get("bizId").textValue()).isEqualTo("501");
+        assertThat(file.get("bizType").asText()).isEqualTo("REPORT");
+        assertThat(file.get("contentType").asText()).isEqualTo("text/plain");
+        assertThat(file.has("storagePath")).isFalse();
+        var again=data(multipart(url).file(part).param("bizType","REPORT").param("bizId","501")
+                .header("X-Service-Token",LI).header("Idempotency-Key",key));
+        assertThat(again.get("fileId")).isEqualTo(file.get("fileId"));
+        String path=url+"/"+file.get("fileId").asText();
+        mvc.perform(get(path).param("bizType","REPORT").param("bizId","501").header("X-Service-Token",LI))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.bizId").value("501"));
+        mvc.perform(get(path).param("bizType","REPORT").param("bizId","502").header("X-Service-Token",LI))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(path+"/download").param("bizType","REPORT").param("bizId","501").header("X-Service-Token",LI))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(path).param("bizType","REPORT").param("bizId","501").header("X-Service-Token",SHEN))
+                .andExpect(status().isForbidden());
+        mvc.perform(multipart(url).file(part).param("bizType","EMR_ARCHIVE").param("bizId","501")
+                .header("X-Service-Token",LI).header("Idempotency-Key",key)).andExpect(status().isForbidden());
+        mvc.perform(multipart(url).file(part).param("bizType","REPORT").param("bizId","501")
+                .header("X-Service-Token",SHEN).header("X-Actor-User-Id","1003").header("Idempotency-Key",key))
+                .andExpect(status().isForbidden());
+        mvc.perform(multipart(url).file("file",new byte[]{0,1}).param("bizType","REPORT").param("bizId","501")
+                .header("X-Service-Token",LI).header("Idempotency-Key","invalid-report")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/files/"+file.get("fileId").asText()).header("Authorization",login("demo_admin")))
+                .andExpect(status().isForbidden());
+    }
+
     @Test void archiveIsolation() throws Exception {
         String url="/internal/v1/files";
         var part=new MockMultipartFile("file","档案.json","application/json","{}".getBytes());

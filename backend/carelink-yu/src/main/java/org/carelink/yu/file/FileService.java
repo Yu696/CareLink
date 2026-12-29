@@ -28,10 +28,19 @@ public class FileService {
     private static final Map<String,Set<String>> TYPES = Map.of(
             "AVATAR", Set.of("png","jpg","jpeg"),
             "SCHEDULE_IMPORT", Set.of("csv","xlsx"),
+            "REPORT", Set.of("pdf","png","jpg","jpeg","txt","json"),
             "EMR_ARCHIVE", Set.of("pdf","json"),
             "EMR_ATTACHMENT", Set.of("pdf","png","jpg","jpeg"),
             "RAG_DOCUMENT", Set.of("pdf","txt","md","json"));
-    private static final Set<String> INTERNAL = Set.of("EMR_ARCHIVE","EMR_ATTACHMENT","RAG_DOCUMENT");
+    // REPORT uploads are attributed to the authenticated Li service, never a guessed staff account.
+    static final long LI_SERVICE_UPLOADER=0L;
+    private static final Map<String,ServiceIdentity> INTERNAL = Map.of(
+            "EMR_ARCHIVE",ServiceIdentity.SHEN,"EMR_ATTACHMENT",ServiceIdentity.SHEN,
+            "RAG_DOCUMENT",ServiceIdentity.SHEN,"REPORT",ServiceIdentity.LI);
+
+    static void requireInternalType(ServiceIdentity caller,String type) {
+        if (INTERNAL.get(type)!=caller) throw new BusinessException(ErrorCode.COMMON_FORBIDDEN);
+    }
     private final Path root;
     private final JdbcTemplate db;
     private final ObjectMapper json;
@@ -44,11 +53,15 @@ public class FileService {
 
     @Transactional
     public Stored save(MultipartFile file, String bizType, Long bizId, Long actor) {
-        if (actor == null || actor <= 0 || bizId != null && bizId <= 0 || bizType == null || !TYPES.containsKey(bizType))
+        boolean report="REPORT".equals(bizType);
+        if (report && !Long.valueOf(LI_SERVICE_UPLOADER).equals(actor)) throw new BusinessException(ErrorCode.COMMON_FORBIDDEN);
+        if (actor == null || (!report && actor<=0) ||
+                bizId != null && bizId <= 0 || bizType == null || !TYPES.containsKey(bizType))
             throw new BusinessException(ErrorCode.COMMON_INVALID);
-        if (INTERNAL.contains(bizType)) {
-            if (ServiceIdentity.current()!=ServiceIdentity.SHEN || bizId == null ||
-                    db.queryForObject("SELECT COUNT(*) FROM sys_user WHERE id=? AND deleted=0 AND status='ENABLED'",Integer.class,actor)!=1)
+        if (INTERNAL.containsKey(bizType)) {
+            requireInternalType(ServiceIdentity.current(),bizType);
+            if (bizId == null || (!report &&
+                    db.queryForObject("SELECT COUNT(*) FROM sys_user WHERE id=? AND deleted=0 AND status='ENABLED'",Integer.class,actor)!=1))
                 throw new BusinessException(ErrorCode.COMMON_FORBIDDEN);
         } else {
             var user=SecurityUtils.currentUser();
@@ -59,11 +72,12 @@ public class FileService {
         if (file.isEmpty()) throw new BusinessException(ErrorCode.COMMON_INVALID);
         if (file.getSize()>10*1024*1024) throw new BusinessException(ErrorCode.COMMON_TOO_LARGE);
         String name=file.getOriginalFilename();
+        if (report && "report".equals(name)) name+="."+reportExtension(file);
         if (name==null || name.length()>255 || name.matches("(?s).*[\\\\/\\p{Cntrl}].*") || name.lastIndexOf('.')<1)
             throw new BusinessException(ErrorCode.COMMON_INVALID);
         String ext=name.substring(name.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
         if (!TYPES.get(bizType).contains(ext)) throw new BusinessException(ErrorCode.COMMON_INVALID);
-        String mime=verify(file,ext);
+        String mime=verify(file,ext,report);
         String key=UUID.randomUUID().toString();
         Path target=path(key);
         try {
@@ -84,7 +98,18 @@ public class FileService {
         return get(id,false);
     }
 
-    private String verify(MultipartFile file,String ext) {
+    // ExamReportClient sends a ByteArrayResource named "report" without its original extension.
+    private String reportExtension(MultipartFile file) {
+        try (var in=file.getInputStream()) {
+            byte[] prefix=in.readNBytes(5);
+            if (Arrays.equals(prefix,"%PDF-".getBytes(StandardCharsets.US_ASCII))) return "pdf";
+            if (prefix.length>=2 && prefix[0]==(byte)0xff && prefix[1]==(byte)0xd8) return "jpg";
+            if (prefix.length>=4 && prefix[0]==(byte)0x89 && prefix[1]=='P' && prefix[2]=='N' && prefix[3]=='G') return "png";
+            return "txt";
+        } catch (IOException e) { throw new BusinessException(ErrorCode.COMMON_INVALID); }
+    }
+
+    private String verify(MultipartFile file,String ext,boolean report) {
         try {
             byte[] bytes=file.getBytes();
             switch(ext) {
@@ -125,6 +150,7 @@ public class FileService {
                 default -> {
                     String text=StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
                     if (text.isBlank() || text.contains("\0")) break;
+                    if (report && ext.equals("txt") && text.chars().anyMatch(c -> Character.isISOControl(c) && !Character.isWhitespace(c))) break;
                     if (ext.equals("json")) {
                         json.reader().with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(text);
                         return "application/json";
@@ -158,15 +184,15 @@ public class FileService {
         var user=SecurityUtils.currentUser();
         boolean avatar=row.file.bizType.equals("AVATAR") &&
                 db.queryForObject("SELECT COUNT(*) FROM sys_user WHERE avatar=? AND deleted=0 AND status='ENABLED'",Integer.class,id)>0;
-        if (INTERNAL.contains(row.file.bizType) || !user.hasRole("ADMIN") &&
+        if (INTERNAL.containsKey(row.file.bizType) || !user.hasRole("ADMIN") &&
                 (!row.file.bizType.equals("AVATAR") || !avatar && !row.uploaderId.equals(user.userId())))
             throw new BusinessException(ErrorCode.COMMON_FORBIDDEN);
         return row;
     }
     public Stored internal(Long id,String type,Long bizId) {
+        requireInternalType(ServiceIdentity.current(),type);
         var row=get(id,false);
-        if (ServiceIdentity.current()!=ServiceIdentity.SHEN || !INTERNAL.contains(type) ||
-                !row.file.bizType.equals(type) || !bizId.equals(row.file.bizId))
+        if (!row.file.bizType.equals(type) || !bizId.equals(row.file.bizId))
             throw new BusinessException(ErrorCode.COMMON_FORBIDDEN);
         return row;
     }
