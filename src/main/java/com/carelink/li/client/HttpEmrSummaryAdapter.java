@@ -31,7 +31,7 @@ public class HttpEmrSummaryAdapter implements EmrSummaryPort {
     public EmrSummaryView getSummary(String registrationId) {
         try {
             String body = restClient.get()
-                    .uri("/internal/shen/v1/outpatient-visits/{registrationId}/emr-summary", registrationId)
+                    .uri("/internal/shen/v1/outpatient-visits/{registrationId}/emr-summary?purpose=EXAM_DIAGNOSIS", registrationId)
                     .header("X-Service-Token", serviceToken)
                     .retrieve()
                     .body(String.class);

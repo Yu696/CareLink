@@ -62,6 +62,30 @@ class CrossGroupHttpAdaptersTest {
     }
 
     @Test
+    void emrSummaryIncludesExamDiagnosisPurpose() {
+        reply.set(json(data("{\"registrationId\":\"1001\",\"chiefComplaint\":\"测试摘要\"}")));
+        var summary = new HttpEmrSummaryAdapter(properties, mapper).getSummary("1001");
+
+        assertThat(last.get().getRequestMethod()).isEqualTo("GET");
+        assertThat(last.get().getRequestURI().getPath())
+                .isEqualTo("/internal/shen/v1/outpatient-visits/1001/emr-summary");
+        assertThat(last.get().getRequestURI().getRawQuery()).isEqualTo("purpose=EXAM_DIAGNOSIS");
+        assertThat(last.get().getRequestHeaders().getFirst("X-Service-Token")).isEqualTo("shen-li-token");
+        assertThat(summary.getChiefComplaint()).isEqualTo("测试摘要");
+    }
+
+    @Test
+    void emrSummaryPreservesNotFoundWhenNoRecordIsShareable() {
+        replyStatus.set(404);
+        reply.set("{\"code\":404,\"message\":\"没有可共享的门诊病历\",\"data\":null}");
+        var adapter = new HttpEmrSummaryAdapter(properties, mapper);
+
+        assertThatThrownBy(() -> adapter.getSummary("1002"))
+                .isInstanceOfSatisfying(BizException.class,
+                        error -> assertThat(error.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    @Test
     void staffDirectoryUsesCom07AndServiceToken() throws Exception {
         reply.set(json(data("{\"doctorId\":\"3003\",\"doctorName\":\"吴清扬\",\"status\":\"ACTIVE\"," +
                 "\"departments\":[{\"departmentId\":\"204\",\"departmentName\":\"检验科\"}]}")));
