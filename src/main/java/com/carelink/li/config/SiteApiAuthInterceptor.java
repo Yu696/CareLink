@@ -11,6 +11,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
  * 李组工作站业务 API 的登录与角色门槛。
+ * 登录态为李组随机会话 ID（Cookie 或 Authorization Bearer）；余组工作台 token 由服务端保存。
  * <ul>
  *   <li>药房业务：必须登录 PHARMACY 本站，且角色为 PHARMACIST；</li>
  *   <li>检查检验业务：必须登录 EXAM 本站，且角色为 EXAM_DOCTOR；</li>

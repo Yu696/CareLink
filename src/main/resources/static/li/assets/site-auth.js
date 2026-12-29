@@ -8,9 +8,9 @@
 
     var site = siteForPage();
     var cookieName = site === 'PHARMACY' ? 'carelink_pharmacy_session' : 'carelink_exam_session';
-    var loginPath = site === 'PHARMACY' ? '/pharmacy/login.html' : '/exam/login.html';
-    var homePath = site === 'PHARMACY' ? '/pharmacy/index.html?v=20261229a' : '/exam/index.html?v=20261229a';
-    var equipmentPath = '/equipment/index.html?v=20261229a';
+    var loginUrl = 'http://101.132.170.185/login';
+    var homePath = site === 'PHARMACY' ? '/pharmacy/index.html?v=20261229b' : '/exam/index.html?v=20261229b';
+    var equipmentPath = '/equipment/index.html?v=20261229b';
 
     function rolesOf(account) {
         return account && Array.isArray(account.roles) ? account.roles : [];
@@ -71,6 +71,19 @@
         return readCookie(cookieName);
     }
 
+    function goLogin() {
+        window.location.replace(loginUrl);
+    }
+
+    async function loadLoginUrl() {
+        try {
+            var auth = await request('config');
+            if (auth && auth.loginUrl) loginUrl = auth.loginUrl;
+        } catch (ignore) {
+            // 保留默认的余组登录地址。
+        }
+    }
+
     function applyHeader(account) {
         if (!account) return;
         var name = document.querySelector('.header-user .user-name');
@@ -111,7 +124,7 @@
                 return;
             }
             clearPharmacyUiState();
-            window.location.replace(loginPath);
+            goLogin();
         };
     }
 
@@ -124,8 +137,11 @@
         homeFor: homeFor,
         applyHeader: applyHeader,
         bindLogout: bindLogout,
-        loginPath: loginPath,
+        loginUrl: function () { return loginUrl; },
+        goLogin: goLogin,
         homePath: homePath,
         equipmentPath: equipmentPath
     };
+
+    loadLoginUrl();
 })();

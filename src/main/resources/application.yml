@@ -17,9 +17,12 @@ carelink:
     connect-timeout-ms: ${CARELINK_SHEN_CONNECT_TIMEOUT_MS:5000}
     read-timeout-ms: ${CARELINK_SHEN_READ_TIMEOUT_MS:15000}
   yu:
-    # 余组统一身份/公共模块入口；兼容原检查工作站使用的 CARELINK_EXAM_YU_* 变量名。
+    # 余组内部接口入口（Tailscale 私网，如 http://100.100.188.97:8081）；兼容原 CARELINK_EXAM_YU_* 变量名。
+    # 李组后端通过该地址调用 /internal/v1/auth/exchange|me|logout、COM-07/09 与 PAY-C01~04。
     base-url: ${CARELINK_YU_BASE_URL:${CARELINK_EXAM_YU_URL:}}
     service-token: ${CARELINK_YU_SERVICE_TOKEN:${CARELINK_EXAM_YU_TOKEN:}}
+    # 统一登录失效或退出后返回余组登录页；重新登录后由余组跳回本组接收页。
+    login-url: ${CARELINK_YU_LOGIN_URL:http://101.132.170.185/login}
     connect-timeout-ms: ${CARELINK_YU_CONNECT_TIMEOUT_MS:5000}
     read-timeout-ms: ${CARELINK_YU_READ_TIMEOUT_MS:15000}
 
@@ -32,6 +35,11 @@ spring:
         cachecontrol:
           # 静态页面和资源不缓存，避免升级后浏览器继续使用旧 HTML。
           no-store: true
+  servlet:
+    multipart:
+      # 药品批量导入：与 DrugImportService 的 5MB 上限保持一致。
+      max-file-size: 5MB
+      max-request-size: 6MB
   jackson:
     serialization:
       write-dates-as-timestamps: false

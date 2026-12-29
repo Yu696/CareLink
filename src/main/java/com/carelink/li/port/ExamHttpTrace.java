@@ -35,7 +35,7 @@ final class ExamHttpTrace implements ClientHttpRequestInterceptor {
     }
 
     static String endpoint(String path) {
-        if (path.endsWith("/auth/me")) return "AUTH-04";
+        if (path.contains("/internal/v1/auth/")) return "AUTH-SSO";
         if (path.endsWith("/doctors/search")) return "COM-08";
         if (path.contains("/doctors/by-user/")) return "COM-09";
         if (path.contains("/doctors/")) return "COM-07";

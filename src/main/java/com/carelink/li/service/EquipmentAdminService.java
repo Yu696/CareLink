@@ -64,7 +64,7 @@ public class EquipmentAdminService {
     public Detail save(String auth, String key, Long equipmentId, Form form) {
         long actor = yu.equipmentAdmin(auth);
         long dept = id(form.departmentId());
-        yu.requireDepartment(auth, dept);
+        yu.requireDepartment(dept);
         if (equipmentId == null) {
             return write(actor, key, "CREATE", form, () -> {
                 long generated = IdWorker.getId();
@@ -88,7 +88,7 @@ public class EquipmentAdminService {
 
     public Detail enable(String auth,String key,long equipmentId,boolean enabled) {
         long actor = yu.equipmentAdmin(auth);
-        if (enabled) yu.requireDepartment(auth,id(state(equipmentId).departmentId()));
+        if (enabled) yu.requireDepartment(id(state(equipmentId).departmentId()));
         return write(actor,key,"ENABLE",List.of(equipmentId,enabled), () -> {
             var row = lock(equipmentId);
             if (row.getEnabled() != enabled) {
@@ -103,7 +103,7 @@ public class EquipmentAdminService {
         long actor = yu.equipmentAdmin(auth);
         if (doctor != null) {
             long dept = id(state(equipmentId).departmentId());
-            yu.requireDepartment(auth,dept);
+            yu.requireDepartment(dept);
             yu.qualify(new ExamLineMapper.Staff(doctor,dept));
         }
         return write(actor,key,"DOCTOR",Arrays.asList(equipmentId,doctor), () -> {

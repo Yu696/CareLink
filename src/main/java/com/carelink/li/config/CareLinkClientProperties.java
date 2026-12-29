@@ -25,12 +25,13 @@ public class CareLinkClientProperties {
     }
 
     /**
-     * 余组统一身份/公共模块服务入口。既用于 AUTH-02/AUTH-04（用户令牌）和 COM-09 账号映射，
-     * 也用于 COM-07 与 PAY-C01～04 的服务身份调用（X-Service-Token）。
+     * 余组内部接口入口（Tailscale 私网）。统一登录的 exchange/me/logout、COM-09 账号映射、
+     * COM-07 与 PAY-C01～04 均以 X-Service-Token 调用；工作台 token 只经 X-Workspace-Token 传递给余组。
      */
     public static class Yu {
         private String baseUrl = "";
         private String serviceToken = "";
+        private String loginUrl = "http://101.132.170.185/login";
         private int connectTimeoutMs = 5000;
         private int readTimeoutMs = 15000;
 
@@ -48,6 +49,15 @@ public class CareLinkClientProperties {
 
         public void setServiceToken(String serviceToken) {
             this.serviceToken = serviceToken;
+        }
+
+        /** 余组统一登录页；李组登录失效或退出后回到该地址重新获取跳转码。 */
+        public String getLoginUrl() {
+            return loginUrl;
+        }
+
+        public void setLoginUrl(String loginUrl) {
+            this.loginUrl = loginUrl;
         }
 
         public int getConnectTimeoutMs() {

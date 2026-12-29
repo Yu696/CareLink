@@ -4,13 +4,12 @@
     var site = document.body.getAttribute('data-auth-site');
     if (site !== 'PHARMACY' && site !== 'EXAM') return;
     var config = site === 'PHARMACY' ? {
-        login: '/pharmacy/login.html',
-        workbench: '/pharmacy/index.html?v=20261229a'
+        workbench: '/pharmacy/index.html?v=20261229b'
     } : {
-        login: '/exam/login.html',
-        workbench: '/exam/index.html?v=20261229a',
-        equipment: '/equipment/index.html?v=20261229a'
+        workbench: '/exam/index.html?v=20261229b',
+        equipment: '/equipment/index.html?v=20261229b'
     };
+    var loginUrl = 'http://101.132.170.185/login';
 
     function targetFor(account) {
         if (site === 'EXAM' && account && Array.isArray(account.roles) && account.roles.indexOf('ADMIN') !== -1) {
@@ -19,11 +18,22 @@
         return config.workbench;
     }
 
-    var form = document.getElementById('authForm');
+    // 一次性码只在当前脚本内存中使用：先同步清除地址栏参数，再发起任何异步请求。
+    // 余组要求在接收页用 history.replaceState 立刻清除 code/target，避免历史记录与 Referer 泄露。
+    var query = new URLSearchParams(window.location.search);
+    var code = query.get('code');
+    var hasTarget = query.get('target') !== null;
+    if (code !== null || hasTarget) {
+        try {
+            window.history.replaceState(null, '', window.location.pathname);
+        } catch (ignore) {
+            // 极旧浏览器不支持 replaceState 时仍继续；页面本身已设置 Referrer-Policy: no-referrer。
+        }
+    }
+
     var errorBox = document.getElementById('authError');
     var noticeBox = document.getElementById('authNotice');
-    var submit = document.getElementById('authSubmit');
-    if (!form || !submit) return;
+    var loginLink = document.getElementById('authLoginLink');
 
     function setError(message) {
         if (errorBox) errorBox.textContent = message || '';
@@ -35,10 +45,11 @@
         noticeBox.hidden = !message;
     }
 
-    function setBusy(busy) {
-        submit.disabled = busy;
-        submit.textContent = busy ? '正在登录…' : '登录';
-        form.setAttribute('aria-busy', busy ? 'true' : 'false');
+    function applyLoginLink(url) {
+        loginUrl = url || loginUrl;
+        if (!loginLink) return;
+        loginLink.href = loginUrl;
+        loginLink.hidden = false;
     }
 
     async function request(path, method, body) {
@@ -65,6 +76,15 @@
         return result.data;
     }
 
+    async function loadLoginUrl() {
+        try {
+            var auth = await request('config');
+            if (auth && auth.loginUrl) applyLoginLink(auth.loginUrl);
+        } catch (ignore) {
+            // 配置读取失败时保留默认余组登录地址，接收页仍可展示错误并让用户重试。
+        }
+    }
+
     async function redirectIfSignedIn() {
         try {
             var session = await request('session');
@@ -73,33 +93,38 @@
                 return true;
             }
         } catch (ignore) {
-            // Leave the login form usable; the real login request will show a concrete error.
+            // 会话检查失败不阻止统一登录接收；错误会由真正需要的请求展示。
         }
         return false;
     }
 
-    var query = new URLSearchParams(window.location.search);
-    if (query.get('changed') === '1') {
-        setNotice('账号密码或状态已由管理员更新，请使用最新信息登录。');
-    }
-    setBusy(false);
-    redirectIfSignedIn();
-    form.addEventListener('submit', async function (event) {
-        event.preventDefault();
+    async function main() {
+        if (loginLink) loginLink.hidden = true;
         setError('');
-        var username = form.elements.username.value.trim();
-        var password = form.elements.password.value;
-        if (!username || !password) {
-            setError('请输入登录名和密码');
+        loadLoginUrl();
+        if (code !== null) {
+            if (!code) {
+                setError('统一登录跳转码缺失，请从医院统一登录入口重新进入。');
+                applyLoginLink();
+                return;
+            }
+            setNotice('正在验证统一登录，请稍候…');
+            try {
+                // 只把 code 交给本端后端；不发送地址栏的 target，后端以余组返回的 user.target 和实时角色为准。
+                var account = await request('sso/exchange', 'POST', {code: code});
+                window.location.replace(targetFor(account));
+            } catch (error) {
+                setNotice('');
+                setError(error.message || '统一登录失败，请重新登录');
+                applyLoginLink();
+            }
             return;
         }
-        setBusy(true);
-        try {
-            var result = await request('login', 'POST', {username: username, password: password});
-            window.location.replace(targetFor(result && result.account));
-        } catch (error) {
-            setError(error.message);
-            setBusy(false);
-        }
-    });
+        var signedIn = await redirectIfSignedIn();
+        if (signedIn) return;
+        applyLoginLink();
+        setNotice('请从医院统一登录入口登录后进入本工作站。');
+    }
+
+    main();
 })();

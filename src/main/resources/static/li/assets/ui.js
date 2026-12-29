@@ -99,8 +99,9 @@
         var result = null;
         try { result = await response.json(); } catch (ignore) {}
         if (response.status === 401) {
-            // 工作站会话过期或被停用：统一回本端登录页，而不是让页面停在无法恢复的报错状态。
-            window.location.replace('/pharmacy/login.html');
+            // 工作站会话过期或被停用：回余组统一登录页重新获取跳转码，而不是停在无法恢复的报错状态。
+            if (window.SiteAuth && typeof window.SiteAuth.goLogin === 'function') window.SiteAuth.goLogin();
+            else window.location.replace('http://101.132.170.185/login');
         }
         if (!response.ok || !result || result.code !== 200) {
             var err = errorWithContext(result, response);

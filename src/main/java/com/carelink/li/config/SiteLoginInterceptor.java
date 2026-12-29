@@ -9,8 +9,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import java.io.IOException;
 
 /**
- * 工作站页面入口登录门槛：未登录访问页面时跳转到本功能端登录页。
- * 业务接口保留各自原有鉴权/调用规则，本拦截器只负责页面入口。
+ * 工作站页面入口登录门槛：未登录或会话失效访问页面时，返回余组统一登录页
+ * 重新登录并获取一次性跳转码。业务接口保留各自鉴权规则，本拦截器只负责页面入口。
  */
 public final class SiteLoginInterceptor implements HandlerInterceptor {
 
@@ -37,9 +37,7 @@ public final class SiteLoginInterceptor implements HandlerInterceptor {
         if (token != null && authService.session(site, token) != null) {
             return true;
         }
-        String context = request.getContextPath();
-        String login = SiteAuthService.PHARMACY.equals(site) ? "/pharmacy/login.html" : "/exam/login.html";
-        response.sendRedirect((context == null ? "" : context) + login);
+        response.sendRedirect(authService.loginUrl());
         return false;
     }
 

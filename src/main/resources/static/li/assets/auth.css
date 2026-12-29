@@ -12,6 +12,7 @@ body[data-auth-page] .auth-input {
     border-radius: 8px;
 }
 body[data-auth-page] .auth-card .h-btn.submit-btn { width: 100%; height: 46px; margin-top: 2px; }
+body[data-auth-page] .auth-card a.h-btn { text-decoration: none; }
 body[data-auth-page] .auth-card .li-help { display: block; color: #909399; font-size: 12px; line-height: 1.65; }
 .auth-tip {
     margin: 0 0 22px;

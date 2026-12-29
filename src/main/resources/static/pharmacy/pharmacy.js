@@ -613,7 +613,7 @@
         try {
             var account = await SiteAuth.session();
             if (!account) {
-                window.location.replace('/pharmacy/login.html');
+                SiteAuth.goLogin();
                 return;
             }
             if (!SiteAuth.hasRole(account, 'PHARMACIST')) {

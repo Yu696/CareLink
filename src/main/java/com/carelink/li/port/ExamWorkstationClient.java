@@ -2,9 +2,10 @@ package com.carelink.li.port;
 
 import com.carelink.li.common.BizException;
 import com.carelink.li.common.ErrorCode;
-import com.carelink.li.client.YuAuthClient;
 import com.carelink.li.config.CareLinkClientProperties;
+import com.carelink.li.dto.SiteAuthDtos;
 import com.carelink.li.mapper.ExamLineMapper.Staff;
+import com.carelink.li.service.SiteAuthService;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -25,16 +26,16 @@ public class ExamWorkstationClient {
     private final String shenServiceToken;
     private final boolean yuConfigured;
     private final boolean shenConfigured;
-    private final YuAuthClient yuAuth;
+    private final SiteAuthService siteAuth;
 
-    public ExamWorkstationClient(CareLinkClientProperties properties, YuAuthClient yuAuth) {
+    public ExamWorkstationClient(CareLinkClientProperties properties, SiteAuthService siteAuth) {
         this.yu = properties.getYu().getBaseUrl();
         this.shen = properties.getShen().getBaseUrl();
         this.yuServiceToken = properties.getYu().getServiceToken();
         this.shenServiceToken = properties.getShen().getServiceToken();
         this.yuConfigured = properties.getYu().configured();
         this.shenConfigured = properties.getShen().configured();
-        this.yuAuth = yuAuth;
+        this.siteAuth = siteAuth;
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(1500);
         factory.setReadTimeout(3000);
@@ -42,32 +43,29 @@ public class ExamWorkstationClient {
     }
 
     /**
-     * 检查医生身份：余组 AUTH-04 校验用户令牌 + EXAM_DOCTOR 角色，COM-09 用 userId 换 doctorId。
+     * 检查医生身份：按李组会话 ID 解析余组工作台 token 并实时复核，要求 EXAM_DOCTOR 角色；
+     * COM-09 已由会话服务用 userId 换得 doctorId。
      */
     public long operator(String auth) {
-        if (auth == null || !auth.startsWith("Bearer ") || auth.substring(7).isBlank()) {
-            throw new BizException(ErrorCode.UNAUTHORIZED);
-        }
-        YuAuthClient.Account account = yuAuth.me(auth);
+        SiteAuthDtos.AccountView account = session(auth);
         if (account.roles() == null || !account.roles().contains("EXAM_DOCTOR")) {
             throw new BizException(ErrorCode.FORBIDDEN, "当前账号没有检查检验医生岗位权限");
         }
-        return mappedDoctorId(account);
+        return parseId(account.doctorId());
     }
 
     public long equipmentAdmin(String auth) {
-        if (auth == null || !auth.startsWith("Bearer ") || auth.substring(7).isBlank())
-            throw new BizException(ErrorCode.UNAUTHORIZED);
-        YuAuthClient.Account account = yuAuth.me(auth);
+        SiteAuthDtos.AccountView account = session(auth);
         if (account.roles() != null && account.roles().contains("ADMIN")) {
-            return parseId(account.userId());
+            return parseId(account.accountId());
         }
         throw new BizException(ErrorCode.FORBIDDEN, "仅管理员可以维护仪器档案");
     }
 
-    public void requireDepartment(String auth, long department) {
+    /** 科室启用状态走余组内部科室接口（服务身份），不转发浏览器令牌。 */
+    public void requireDepartment(long department) {
         if (!yuConfigured) throw unavailable();
-        var dept = get(yu + "/api/v1/departments/" + department, auth);
+        var dept = getInternal(yu + "/internal/v1/departments/" + department, yuServiceToken);
         if (identifier(dept, "departmentId") != department || !"ENABLED".equals(dept.path("status").textValue()))
             throw new BizException(ErrorCode.UNPROCESSABLE, "科室已停用或不匹配");
     }
@@ -126,10 +124,6 @@ public class ExamWorkstationClient {
         return exchange(http.get().uri(url).header("X-Service-Token", token));
     }
 
-    private JsonNode get(String url, String auth) {
-        return exchange(http.get().uri(url).header("Authorization", auth));
-    }
-
     private JsonNode post(String url, String auth, String key, Object body) {
         var req = http.post().uri(url).header("X-Service-Token", auth);
         if (key != null) req.header("Idempotency-Key", key);
@@ -169,13 +163,13 @@ public class ExamWorkstationClient {
         return new BizException(ErrorCode.UNAVAILABLE, "工作站依赖不可用或响应格式错误");
     }
 
-    private long mappedDoctorId(YuAuthClient.Account account) {
-        YuAuthClient.DoctorMapping mapping = yuAuth.mapDoctor(account.userId())
-                .orElseThrow(() -> new BizException(ErrorCode.FORBIDDEN, "余组账号没有对应的人员档案"));
-        if (!"ACTIVE".equals(mapping.status())) {
-            throw new BizException(ErrorCode.FORBIDDEN, "余组人员档案不是有效在职状态");
+    private SiteAuthDtos.AccountView session(String auth) {
+        if (auth == null || !auth.startsWith("Bearer ") || auth.substring(7).isBlank()) {
+            throw new BizException(ErrorCode.UNAUTHORIZED);
         }
-        return parseId(mapping.doctorId());
+        SiteAuthDtos.AccountView account = siteAuth.session(SiteAuthService.EXAM, auth.substring(7).trim());
+        if (account == null) throw new BizException(ErrorCode.UNAUTHORIZED);
+        return account;
     }
 
     private long parseId(String text) {

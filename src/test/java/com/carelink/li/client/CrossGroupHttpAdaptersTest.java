@@ -12,6 +12,7 @@ import com.carelink.li.dto.ref.PharmacyCheckInView;
 import com.carelink.li.dto.ref.PrescriptionView;
 import com.carelink.li.port.ExamReportClient;
 import com.carelink.li.port.ExamWorkstationClient;
+import com.carelink.li.service.SiteAuthService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -23,6 +24,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +32,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 class CrossGroupHttpAdaptersTest {
 
@@ -163,23 +166,33 @@ class CrossGroupHttpAdaptersTest {
     }
 
     @Test
-    void yuAuthClientUsesAuth02Auth04AndCom09() throws Exception {
+    void yuAuthClientUsesInternalSsoExchangeMeLogoutAndCom09() throws Exception {
         YuAuthClient client = new YuAuthClient(properties, mapper);
-        reply.set(json(data("{\"token\":\"user-jwt\",\"userId\":\"1005\",\"username\":\"demo_exam\"," +
-                "\"realName\":\"吴清扬\",\"roles\":[\"EXAM_DOCTOR\"]}")));
-        YuAuthClient.Login login = client.login("demo_exam", "pw");
-        assertThat(login.token()).isEqualTo("user-jwt");
-        assertThat(login.roles()).containsExactly("EXAM_DOCTOR");
-        assertThat(last.get().getRequestURI().getPath()).isEqualTo("/api/v1/auth/login");
+        String code = "A".repeat(43);
+        reply.set(json(data("{\"token\":\"workspace-jwt\",\"user\":{\"userId\":\"1005\"," +
+                "\"username\":\"demo_exam\",\"realName\":\"吴清扬\",\"roles\":[\"EXAM_DOCTOR\"]," +
+                "\"target\":\"exam\",\"expiresAt\":\"2026-12-29T08:00:00Z\"}}")));
+        YuAuthClient.Exchange exchange = client.exchange(code);
+        assertThat(exchange.token()).isEqualTo("workspace-jwt");
+        assertThat(exchange.user().userId()).isEqualTo("1005");
+        assertThat(exchange.user().target()).isEqualTo("exam");
+        assertThat(exchange.user().expiresAt()).isEqualTo(Instant.parse("2026-12-29T08:00:00Z"));
+        assertThat(last.get().getRequestURI().getPath()).isEqualTo("/internal/v1/auth/exchange");
         assertThat(last.get().getRequestMethod()).isEqualTo("POST");
-        assertThat(body.get()).contains("username").contains("demo_exam");
+        assertThat(last.get().getRequestHeaders().getFirst("X-Service-Token")).isEqualTo("yu-li-token");
+        assertThat(last.get().getRequestHeaders().getFirst("Authorization")).isNull();
+        assertThat(body.get()).contains(code);
 
         reply.set(json(data("{\"userId\":\"1005\",\"username\":\"demo_exam\",\"realName\":\"吴清扬\"," +
-                "\"status\":\"ENABLED\",\"roles\":[\"EXAM_DOCTOR\"]}")));
-        YuAuthClient.Account account = client.me("Bearer user-jwt");
+                "\"roles\":[\"EXAM_DOCTOR\"],\"target\":\"exam\",\"expiresAt\":\"2026-12-29T08:00:00Z\"}")));
+        YuAuthClient.Account account = client.me("workspace-jwt");
         assertThat(account.userId()).isEqualTo("1005");
-        assertThat(last.get().getRequestURI().getPath()).isEqualTo("/api/v1/auth/me");
-        assertThat(last.get().getRequestHeaders().getFirst("Authorization")).isEqualTo("Bearer user-jwt");
+        assertThat(account.target()).isEqualTo("exam");
+        assertThat(account.roles()).containsExactly("EXAM_DOCTOR");
+        assertThat(last.get().getRequestURI().getPath()).isEqualTo("/internal/v1/auth/me");
+        assertThat(last.get().getRequestHeaders().getFirst("X-Workspace-Token")).isEqualTo("workspace-jwt");
+        assertThat(last.get().getRequestHeaders().getFirst("X-Service-Token")).isEqualTo("yu-li-token");
+        assertThat(last.get().getRequestHeaders().getFirst("Authorization")).isNull();
 
         reply.set(json(data("{\"doctorId\":\"3003\",\"status\":\"ACTIVE\"}")));
         var mapping = client.mapDoctor("1005");
@@ -189,15 +202,30 @@ class CrossGroupHttpAdaptersTest {
         assertThat(last.get().getRequestHeaders().getFirst("X-Service-Token")).isEqualTo("yu-li-token");
 
         reply.set(json("{\"code\":200,\"message\":\"操作成功\",\"data\":null}"));
-        client.logout("Bearer user-jwt");
-        assertThat(last.get().getRequestURI().getPath()).isEqualTo("/api/v1/auth/logout");
-        assertThat(last.get().getRequestHeaders().getFirst("Authorization")).isEqualTo("Bearer user-jwt");
+        client.logout("workspace-jwt");
+        assertThat(last.get().getRequestURI().getPath()).isEqualTo("/internal/v1/auth/logout");
+        assertThat(last.get().getRequestMethod()).isEqualTo("POST");
+        assertThat(last.get().getRequestHeaders().getFirst("X-Workspace-Token")).isEqualTo("workspace-jwt");
+        assertThat(last.get().getRequestHeaders().getFirst("X-Service-Token")).isEqualTo("yu-li-token");
+        assertThat(last.get().getRequestHeaders().getFirst("Authorization")).isNull();
+    }
+
+    @Test
+    void yuExchangeMapsConsumedOrExpiredCodeToUnauthorized() throws Exception {
+        YuAuthClient client = new YuAuthClient(properties, mapper);
+        replyStatus.set(401);
+        reply.set("{\"code\":401,\"message\":\"请重新登录\",\"data\":null}");
+
+        assertThatThrownBy(() -> client.exchange("A".repeat(43)))
+                .isInstanceOf(BizException.class)
+                .satisfies(error -> assertThat(((BizException) error).errorCode())
+                        .isEqualTo(ErrorCode.UNAUTHORIZED));
     }
 
     @Test
     void existingExamClientsSendLiCredentialsAsServiceToken() throws Exception {
         ExamWorkstationClient workstation = new ExamWorkstationClient(properties,
-                new YuAuthClient(properties, mapper));
+                mock(SiteAuthService.class));
         reply.set(json(data("{\"examRequestId\":\"7001\",\"registrationId\":\"1001\"," +
                 "\"checkInStatus\":\"CHECKED_IN\",\"examState\":\"CHECKED_IN\",\"payStatus\":\"PAID\"," +
                 "\"checkedInAt\":\"2026-12-28T09:00:00+08:00\"}")));
@@ -220,6 +248,12 @@ class CrossGroupHttpAdaptersTest {
         reply.set(json(data("{\"fileId\":\"9001\",\"bizType\":\"REPORT\",\"bizId\":\"701\"}")));
         reports.checkFile(701, "9001");
         assertThat(last.get().getRequestURI().getPath()).isEqualTo("/internal/v1/files/9001");
+        assertThat(last.get().getRequestHeaders().getFirst("X-Service-Token")).isEqualTo("yu-li-token");
+        assertThat(last.get().getRequestHeaders().getFirst("Authorization")).isNull();
+
+        reply.set(json(data("{\"departmentId\":\"20\",\"status\":\"ENABLED\"}")));
+        workstation.requireDepartment(20);
+        assertThat(last.get().getRequestURI().getPath()).isEqualTo("/internal/v1/departments/20");
         assertThat(last.get().getRequestHeaders().getFirst("X-Service-Token")).isEqualTo("yu-li-token");
         assertThat(last.get().getRequestHeaders().getFirst("Authorization")).isNull();
     }

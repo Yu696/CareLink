@@ -12,27 +12,37 @@ import org.springframework.web.client.RestClientResponseException;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * 余组统一身份/人员映射接口：
+ * 余组统一身份内部接口（李组后端经 Tailscale 调用，全部携带 X-Service-Token）：
  * <ul>
- *   <li>AUTH-02  POST /api/v1/auth/login（用户名、密码由余组校验）</li>
- *   <li>AUTH-04  GET  /api/v1/auth/me（校验用户登录令牌并读取实时账号、角色）</li>
- *   <li>AUTH-03  POST /api/v1/auth/logout</li>
- *   <li>COM-09   GET  /internal/v1/doctors/by-user/{userId}（用户账号 → doctorId）</li>
+ *   <li>POST /internal/v1/auth/exchange：一次性跳转码换工作台 token 与身份（user.target 为余组判定）</li>
+ *   <li>GET  /internal/v1/auth/me：X-Workspace-Token 实时复核账号、角色与目标组</li>
+ *   <li>POST /internal/v1/auth/logout：X-Workspace-Token 注销本次余组登录会话</li>
+ *   <li>COM-09 GET /internal/v1/doctors/by-user/{userId}：账号 ID → doctorId</li>
  * </ul>
- * 李组不保存密码、不自行注册或校验账号。AUTH 接口用用户 Bearer 令牌，COM-09 用李组服务凭据。
+ * 工作台 token 与访问令牌只在李组后端保存和使用，不下发浏览器、不写入 URL。
  */
 @Component
 public class YuAuthClient {
 
-    public record Login(String token, String userId, String username, String realName, List<String> roles) {
+    public static final String DEFAULT_LOGIN_URL = "http://101.132.170.185/login";
+
+    public record Account(String userId, String username, String realName, List<String> roles,
+                          String target, Instant expiresAt) {
     }
 
-    public record Account(String userId, String username, String realName, String status, List<String> roles) {
+    public record Exchange(String token, Account user) {
+        @Override
+        public String toString() {
+            return "Exchange[redacted]";
+        }
     }
 
     public record DoctorMapping(String doctorId, String status) {
@@ -41,6 +51,7 @@ public class YuAuthClient {
     private final RestClient http;
     private final ObjectMapper objectMapper;
     private final String serviceToken;
+    private final String loginUrl;
     private final boolean configured;
 
     public YuAuthClient(CareLinkClientProperties properties, ObjectMapper objectMapper) {
@@ -51,27 +62,43 @@ public class YuAuthClient {
                 : null;
         this.objectMapper = objectMapper;
         this.serviceToken = yu.getServiceToken();
+        String configuredLoginUrl = yu.getLoginUrl();
+        this.loginUrl = configuredLoginUrl == null || configuredLoginUrl.isBlank()
+                ? DEFAULT_LOGIN_URL : configuredLoginUrl.trim();
     }
 
-    /** 用户名密码只发给余组 AUTH-02，李组不校验也不保存密码。 */
-    public Login login(String username, String password) {
+    /** 余组统一登录页地址；李组登录失效或退出后回到这里重新获取跳转码。 */
+    public String loginUrl() {
+        return loginUrl;
+    }
+
+    /** 一次性跳转码换工作台 token 与身份。code 只放在 JSON 请求体，不放入查询串或日志。 */
+    public Exchange exchange(String code) {
         requireConfigured();
         try {
-            String body = http.post().uri("/api/v1/auth/login")
+            String body = http.post().uri("/internal/v1/auth/exchange")
+                    .header("X-Service-Token", serviceToken)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new LoginBody(username, password))
+                    .body(new CodeBody(code))
                     .retrieve().body(String.class);
             JsonNode data = HttpJsonSupport.requireSuccessData(
                     HttpJsonSupport.readTree(objectMapper, body));
-            return new Login(data.path("token").asText(null), data.path("userId").asText(null),
-                    data.path("username").asText(null), nullableText(data, "realName"), roles(data));
+            String token = data.path("token").asText(null);
+            JsonNode user = data.path("user");
+            if (token == null || token.isBlank() || !user.isObject()) {
+                throw new BizException(ErrorCode.UNAVAILABLE, "余组统一身份返回不完整");
+            }
+            return new Exchange(token, account(user));
         } catch (RestClientResponseException e) {
             int status = e.getStatusCode().value();
-            if (status == 401 || status == 403) {
-                throw new BizException(ErrorCode.UNAUTHORIZED, "余组统一身份：账号或密码错误");
-            }
             if (status == 400) {
-                throw new BizException(ErrorCode.INVALID, "余组统一身份判定登录参数有误");
+                throw new BizException(ErrorCode.INVALID, "统一登录跳转码格式不正确");
+            }
+            if (status == 401) {
+                throw new BizException(ErrorCode.UNAUTHORIZED, "统一登录跳转码已失效或已使用，请重新登录");
+            }
+            if (status == 403) {
+                throw new BizException(ErrorCode.FORBIDDEN, "统一登录未通过岗位或服务校验，请重新登录");
             }
             throw new BizException(ErrorCode.UNAVAILABLE, "余组统一身份暂不可用");
         } catch (BizException e) {
@@ -81,25 +108,20 @@ public class YuAuthClient {
         }
     }
 
-    /** 校验余组用户令牌（Authorization: Bearer <token>）并读取实时账号状态与角色。 */
-    public Account me(String authorization) {
+    /** 用 X-Workspace-Token 原值实时复核，不接受或发送 Authorization。 */
+    public Account me(String workspaceToken) {
         requireConfigured();
-        if (authorization == null || !authorization.startsWith("Bearer ")
-                || authorization.substring(7).isBlank()) {
-            throw new BizException(ErrorCode.UNAUTHORIZED, "请先登录余组统一账号");
+        if (workspaceToken == null || workspaceToken.isBlank()) {
+            throw new BizException(ErrorCode.UNAUTHORIZED, "请先登录医院统一身份");
         }
         try {
-            String body = http.get().uri("/api/v1/auth/me")
-                    .header("Authorization", authorization)
+            String body = http.get().uri("/internal/v1/auth/me")
+                    .header("X-Service-Token", serviceToken)
+                    .header("X-Workspace-Token", workspaceToken)
                     .retrieve().body(String.class);
             JsonNode data = HttpJsonSupport.requireSuccessData(
                     HttpJsonSupport.readTree(objectMapper, body));
-            String status = data.path("status").asText("");
-            if (!"ENABLED".equals(status)) {
-                throw new BizException(ErrorCode.UNAUTHORIZED, "账号已停用，请重新登录");
-            }
-            return new Account(data.path("userId").asText(null), data.path("username").asText(null),
-                    nullableText(data, "realName"), status, roles(data));
+            return account(data);
         } catch (RestClientResponseException e) {
             int status = e.getStatusCode().value();
             if (status == 401 || status == 403) {
@@ -140,21 +162,21 @@ public class YuAuthClient {
         }
     }
 
-    /** AUTH-03：使当前余组用户令牌失效。 */
-    public void logout(String authorization) {
+    /** 注销本次余组登录会话（X-Workspace-Token 原值）。401 表示本来已失效，等同退出成功。 */
+    public void logout(String workspaceToken) {
         requireConfigured();
-        if (authorization == null || !authorization.startsWith("Bearer ")) return;
+        if (workspaceToken == null || workspaceToken.isBlank()) return;
         try {
-            String body = http.post().uri("/api/v1/auth/logout")
-                    .header("Authorization", authorization)
+            String body = http.post().uri("/internal/v1/auth/logout")
+                    .header("X-Service-Token", serviceToken)
+                    .header("X-Workspace-Token", workspaceToken)
                     .retrieve().body(String.class);
             JsonNode root = HttpJsonSupport.readTree(objectMapper, body);
             if (root == null || root.path("code").asInt() != 200) {
                 throw new BizException(ErrorCode.UNAVAILABLE, "余组统一身份退出失败");
             }
         } catch (RestClientResponseException e) {
-            int status = e.getStatusCode().value();
-            if (status == 401) return; // 令牌已失效等同于退出成功
+            if (e.getStatusCode().value() == 401) return;
             throw new BizException(ErrorCode.UNAVAILABLE, "余组统一身份退出失败");
         } catch (BizException e) {
             throw e;
@@ -167,6 +189,24 @@ public class YuAuthClient {
         if (!configured) {
             throw new BizException(ErrorCode.UNAVAILABLE,
                     "余组统一身份未配置：请设置 CARELINK_YU_BASE_URL 与 CARELINK_YU_SERVICE_TOKEN");
+        }
+    }
+
+    private static Account account(JsonNode data) {
+        String userId = data.path("userId").asText(null);
+        if (userId == null || userId.isBlank()) {
+            throw new BizException(ErrorCode.UNAVAILABLE, "余组统一身份返回不完整");
+        }
+        return new Account(userId, nullableText(data, "username"), nullableText(data, "realName"),
+                roles(data), nullableText(data, "target"), instant(nullableText(data, "expiresAt")));
+    }
+
+    private static Instant instant(String text) {
+        if (text == null || text.isBlank()) return null;
+        try {
+            return OffsetDateTime.parse(text).toInstant();
+        } catch (DateTimeParseException e) {
+            throw new BizException(ErrorCode.UNAVAILABLE, "余组统一身份返回的会话期限无法解析");
         }
     }
 
@@ -186,10 +226,10 @@ public class YuAuthClient {
         return value.isMissingNode() || value.isNull() ? null : value.asText();
     }
 
-    private record LoginBody(String username, String password) {
+    private record CodeBody(String code) {
         @Override
         public String toString() {
-            return "LoginBody[redacted]";
+            return "CodeBody[redacted]";
         }
     }
 }

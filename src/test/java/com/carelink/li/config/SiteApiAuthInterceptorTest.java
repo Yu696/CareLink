@@ -88,11 +88,13 @@ class SiteApiAuthInterceptorTest {
     }
 
     @Test
-    void publicAuthLoginAndCrossGroupInternalApisAreNotBlockedByThisInterceptor() {
+    void publicAuthExchangeAndCrossGroupInternalApisAreNotBlockedByThisInterceptor() {
         SiteAuthDtos.AccountView pharmacist = account("PHARMACY", "PHARMACIST");
         when(authService.session("PHARMACY", "pharm-token")).thenReturn(pharmacist);
-        MockHttpServletRequest login = request("POST", "/api/li/v1/site-auth/login", 8081);
-        assertThat(interceptor.preHandle(login, new MockHttpServletResponse(), new Object())).isTrue();
+        MockHttpServletRequest exchange = request("POST", "/api/li/v1/site-auth/sso/exchange", 8081);
+        assertThat(interceptor.preHandle(exchange, new MockHttpServletResponse(), new Object())).isTrue();
+        MockHttpServletRequest config = request("GET", "/api/li/v1/site-auth/config", 8081);
+        assertThat(interceptor.preHandle(config, new MockHttpServletResponse(), new Object())).isTrue();
         MockHttpServletRequest internal = request("GET", "/internal/li/v1/drugs", 8081);
         assertThat(interceptor.preHandle(internal, new MockHttpServletResponse(), new Object())).isTrue();
         MockHttpServletRequest health = request("GET", "/health", 8081);

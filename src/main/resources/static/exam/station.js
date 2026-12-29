@@ -69,7 +69,8 @@ async function api(path, body, key) {
       throw Error(key ? '操作结果未知，请核实后重试同一操作，勿重复办理。' : '读取失败，请检查服务连接并刷新。');
     }
   if (response.status === 401) {
-    window.location.replace('/exam/login.html');
+    if (window.SiteAuth && typeof window.SiteAuth.goLogin === 'function') window.SiteAuth.goLogin();
+    else window.location.replace('http://101.132.170.185/login');
     throw Error('登录已失效，请重新登录。');
   }
   if (!response.ok || result.code !== 200) {
@@ -289,12 +290,12 @@ $('retryBoot').onclick = () => window.location.reload();
   try {
     const account = await SiteAuth.session();
     if (!account) {
-      window.location.replace('/exam/login.html');
+      SiteAuth.goLogin();
       return;
     }
     if (!SiteAuth.hasRole(account, 'EXAM_DOCTOR')) {
       window.location.replace(SiteAuth.hasRole(account, 'ADMIN')
-        ? SiteAuth.equipmentPath : '/exam/login.html');
+        ? SiteAuth.equipmentPath : SiteAuth.loginUrl());
       return;
     }
     SiteAuth.applyHeader(account);

@@ -37,7 +37,8 @@ async function api(path = '', method = 'GET', body) {
   }
   try { result = await res.json(); } catch (ignore) {}
   if (res.status === 401) {
-    window.location.replace('/exam/login.html');
+    if (window.SiteAuth && typeof window.SiteAuth.goLogin === 'function') window.SiteAuth.goLogin();
+    else window.location.replace('http://101.132.170.185/login');
     throw new Error('登录已失效，请重新登录');
   }
   if (!res.ok || !result || result.code !== 200) {
@@ -159,7 +160,7 @@ el('retryBoot').onclick = () => window.location.reload();
   try {
     const account = await SiteAuth.session();
     if (!account) {
-      window.location.replace('/exam/login.html');
+      SiteAuth.goLogin();
       return;
     }
     if (!SiteAuth.hasRole(account, 'ADMIN')) {
