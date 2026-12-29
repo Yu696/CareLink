@@ -2,6 +2,8 @@ package org.carelink.yu.payment;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.carelink.common.PageResult;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -56,6 +58,7 @@ public class PaymentService {
     private final RefundRecordMapper refunds;
     private final PatientAccessPort patientAccess;
     private final PaymentNotifier notifier;
+    private final PatientCheckInService checkIns;
     private final ObjectProvider<RegistrationPaymentPort> registrationPort;
 
     @Value("${carelink.payment.mock-enabled:false}")
@@ -80,7 +83,47 @@ public class PaymentService {
     public record PaymentView(String payOrderNo, String bizType, String bizOrderNo, String title, BigDecimal amount,
                               BigDecimal paidAmount, BigDecimal refundedAmount, String status, Instant paidAt,
                               Instant closedAt, List<PaymentItemView> items,
-                              PaymentTransactionBrief transaction, RefundBrief refund) {}
+                              PaymentTransactionBrief transaction, RefundBrief refund, Boolean selfPatient,
+                              boolean checkInEnabled) {}
+
+    public record Summary(String payOrderNo, String bizType, String bizOrderNo, String title,
+                          BigDecimal amount, String status, Instant createdAt) {}
+
+    @Transactional(readOnly = true)
+    public PageResult<Summary> listOwn(LoginUser actor, String bizType, String status, int page, int size) {
+        if (page < 1 || size < 1 || size > 100) throw new BusinessException(ErrorCode.INVALID);
+        if (bizType != null) validateBizType(bizType);
+        if (status != null && !Set.of(PENDING, PAID, CLOSED, REFUNDED).contains(status))
+            throw new BusinessException(ErrorCode.INVALID);
+        var query = Wrappers.<PaymentOrder>lambdaQuery()
+                .eq(PaymentOrder::getUserId, actor.userId())
+                .eq(bizType != null, PaymentOrder::getBizType, bizType)
+                .eq(status != null, PaymentOrder::getStatus, status)
+                .orderByDesc(PaymentOrder::getCreateTime, PaymentOrder::getId);
+        Page<PaymentOrder> result = orders.selectPage(new Page<>(page, size), query);
+        return new PageResult<>(result.getRecords().stream().map(o -> new Summary(
+                o.getPayOrderNo(), o.getBizType(), o.getBizOrderNo(), o.getTitle(), o.getAmount(),
+                o.getStatus(), o.getCreateTime().toInstant(java.time.ZoneOffset.UTC))).toList(),
+                page, size, result.getTotal());
+    }
+
+    PaymentOrder requireCheckIn(String payOrderNo, LoginUser actor, Long sourceId) {
+        var order = orderByNo(payOrderNo);
+        if (!actor.hasRole("PATIENT") || !order.getUserId().equals(actor.userId())
+                || !patientAccess.isSelf(actor.userId(), order.getPatientId())
+                || !patientAccess.canPay(actor.userId(), order.getPatientId()))
+            throw new BusinessException(ErrorCode.FORBIDDEN, "仅就诊人本人可签到");
+        if (!PAID.equals(order.getStatus()))
+            throw new BusinessException(ErrorCode.PAY_STATE_CONFLICT, "仅已支付且未退款的缴费单可签到");
+        if (EXAM.equals(order.getBizType())) {
+            if (sourceId == null || sourceId < 1 || !items.exists(Wrappers.<PaymentOrderItem>lambdaQuery()
+                    .eq(PaymentOrderItem::getOrderId, order.getId()).eq(PaymentOrderItem::getSourceId, sourceId)))
+                throw new BusinessException(ErrorCode.INVALID, "请选择本单内的检查分项");
+        } else if (!PRESCRIPTION.equals(order.getBizType()) || sourceId != null) {
+            throw new BusinessException(ErrorCode.INVALID, "处方须按整单签到，其他业务请使用对应入口");
+        }
+        return order;
+    }
 
     public record PaymentOrderCreateVO(String payOrderNo, String bizType, String bizOrderNo, BigDecimal amount,
                                        String status) {}
@@ -554,7 +597,9 @@ public class PaymentService {
                 tx == null ? null : new PaymentTransactionBrief(tx.getTransactionNo(), tx.getChannel(),
                         tx.getStatus(), tx.getPaidAt()),
                 refund == null ? null : new RefundBrief(refund.getRefundNo(), refund.getRefundAmount(),
-                        refund.getRefundedAt()));
+                        refund.getRefundedAt()),
+                EXAM.equals(order.getBizType()) || PRESCRIPTION.equals(order.getBizType())
+                        ? patientAccess.isSelf(order.getUserId(), order.getPatientId()) : null, checkIns.enabled());
     }
 
     private PaymentOrderInternalVO internalView(PaymentOrder order) {

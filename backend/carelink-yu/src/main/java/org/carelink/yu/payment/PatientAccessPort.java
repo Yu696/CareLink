@@ -6,4 +6,5 @@ package org.carelink.yu.payment;
  */
 public interface PatientAccessPort {
     boolean canPay(long userId, long patientId);
+    boolean isSelf(long userId, long patientId);
 }

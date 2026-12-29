@@ -118,6 +118,37 @@ class PaymentApiTest {
                 new BigDecimal(amount));
     }
 
+    @Test
+    void patientListAndCheckInGuards() throws Exception {
+        String auth = login("demo_patient");
+        String base = "/api/v1/pay/orders";
+        var other = createReg("REG-OTHER", "10.00");
+        db.update("UPDATE payment_order SET user_id=1003 WHERE pay_order_no=?", other.payOrderNo());
+        var exam = payments.createOrder(new PaymentCreate("EXAM_ORDER", "EX-01", 1002L, 2001L, "检查费",
+                new BigDecimal("10.00"), List.of(item(501L, "EXAM_FEE", "检查", "10.00", "1", "10.00"))), 1002L);
+        var rx = payments.createOrder(new PaymentCreate("PRESCRIPTION", "RX-01", 1002L, 2001L, "药费",
+                new BigDecimal("10.00"), List.of(item(502L, "DRUG_FEE", "药品", "10.00", "1", "10.00"))), 1002L);
+        web.perform(get(base + "?size=1").header("Authorization", auth))
+                .andExpect(jsonPath("$.data.total").value(2)).andExpect(jsonPath("$.data.items", hasSize(1)));
+        web.perform(get(base + "?bizType=EXAM_ORDER&status=PENDING_PAYMENT").header("Authorization", auth))
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].payOrderNo").value(exam.payOrderNo()));
+        web.perform(get(base + "?size=0").header("Authorization", auth)).andExpect(status().isBadRequest());
+        String examUrl = base + "/" + exam.payOrderNo() + "/check-in";
+        String rxUrl = base + "/" + rx.payOrderNo() + "/check-in";
+        web.perform(post(examUrl + "?sourceId=501").header("Authorization", auth)).andExpect(status().isForbidden());
+        db.update("UPDATE user_patient_relation SET verified_at=CURRENT_TIMESTAMP WHERE id=1");
+        web.perform(post(examUrl + "?sourceId=501").header("Authorization", auth)).andExpect(status().isConflict());
+        for (String no : List.of(exam.payOrderNo(), rx.payOrderNo())) {
+            web.perform(post(base + "/" + no + "/pay").header("Authorization", auth))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.selfPatient").value(true));
+        }
+        web.perform(post(examUrl + "?sourceId=502").header("Authorization", auth)).andExpect(status().isBadRequest());
+        web.perform(post(rxUrl + "?sourceId=502").header("Authorization", auth)).andExpect(status().isBadRequest());
+        web.perform(post(examUrl + "?sourceId=501").header("Authorization", auth)).andExpect(status().isServiceUnavailable());
+        web.perform(post(rxUrl).header("Authorization", auth)).andExpect(status().isServiceUnavailable());
+    }
+
     PaymentOrderCreateVO createReg(String orderNo, String amount) {
         return payments.createOrder(new PaymentCreate("REGISTRATION", orderNo, 1002L, 2001L, "挂号费",
                 new BigDecimal(amount), List.of(item(101L, "REGISTRATION_FEE", "普通号", amount, "1", amount))), 1002L);

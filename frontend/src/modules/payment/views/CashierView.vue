@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { request } from '../../../api'
 import { paymentApi } from '../api'
+import PatientCheckIn from './PatientCheckIn.vue'
 import {
   bizTypeLabels, bizTypeOptions, itemTypeLabels, paymentStatusLabels, registrationStatusLabels,
   transactionStatusLabels, type Payment, type RegistrationPaymentState,
@@ -57,14 +58,17 @@ async function loadPayment() {
   loading.value = true
   error.value = ''
   try {
-    payment.value = await paymentApi.detail(no)
+    const detail = await paymentApi.detail(no)
+    if (no !== payOrderNo.value) return
+    payment.value = detail
     registrationPending.value = false
     registrationMessage.value = ''
   } catch (e) {
+    if (no !== payOrderNo.value) return
     payment.value = null
     error.value = (e as Error).message
   } finally {
-    loading.value = false
+    if (no === payOrderNo.value) loading.value = false
   }
 }
 
@@ -99,6 +103,7 @@ async function pay() {
   const no = payment.value.payOrderNo
   try {
     const result = await paymentApi.pay(no)
+    if (no !== payOrderNo.value) return
     payment.value = result
     ElMessage.success('模拟支付成功')
     if (result.bizType === 'REGISTRATION' && registrationId.value) {
@@ -136,7 +141,7 @@ async function lookupByBiz() {
   }
 }
 
-watch(payOrderNo, () => { void loadPayment() })
+watch(payOrderNo, () => { payment.value = null; void loadPayment() })
 onMounted(loadPayment)
 </script>
 
@@ -144,6 +149,7 @@ onMounted(loadPayment)
   <section class="pay-page">
     <div class="pay-page-head">
       <h2>收银台</h2>
+      <RouterLink class="pay-link" to="/payments">返回缴费中心</RouterLink>
       <RouterLink v-if="payment && payment.bizType === 'REGISTRATION' && registrationId && !registrationPending"
                   class="pay-link" :to="'/orders/' + encodeURIComponent(registrationId)">
         查看挂号详情
@@ -216,6 +222,8 @@ onMounted(loadPayment)
         </div>
       </section>
 
+      <PatientCheckIn v-if="payment.status === 'PAID' && ['EXAM_ORDER','PRESCRIPTION'].includes(payment.bizType)"
+                      :key="payment.payOrderNo" :payment="payment" />
       <section v-if="registrationPending" class="cl-card pay-notice" role="status">
         <h3>缴费成功，挂号状态待确认</h3>
         <p>{{ registrationMessage || '请刷新挂号状态，确认前请勿重复支付。' }}</p>

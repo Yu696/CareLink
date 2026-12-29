@@ -22,6 +22,8 @@ export interface RefundBrief {
 }
 
 export interface Payment {
+  selfPatient?: boolean
+  checkInEnabled?: boolean
   payOrderNo: string
   bizType: string
   bizOrderNo: string
@@ -45,6 +47,8 @@ export interface RegistrationPaymentState {
   payOrderNo?: string | null
   refundNo?: string | null
 }
+
+export type PaymentSummary = Pick<Payment, 'payOrderNo' | 'bizType' | 'bizOrderNo' | 'title' | 'amount' | 'status'> & { createdAt: string }
 
 export const bizTypeLabels: Record<string, string> = {
   REGISTRATION: '挂号费',

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Bell, Calendar, ChatLineRound, Tickets, User } from '@element-plus/icons-vue'
+import { Bell, Calendar, ChatLineRound, Tickets, User, Wallet } from '@element-plus/icons-vue'
 import { useSession } from './session'
 import { request } from './api'
 import { canOpen } from './shared/pages'
@@ -66,6 +66,7 @@ onMounted(() => { void loadPatient(); void loadNotices() })
       <div class="cl-actions">
         <RouterLink to="/triage" class="cl-button"><ChatLineRound/>AI 智能导诊</RouterLink>
         <RouterLink v-if="has('/registration')" to="/registration" class="cl-button secondary" @click="patient.source=undefined"><Calendar/>直接预约挂号</RouterLink>
+        <RouterLink v-if="has('/payments')" to="/payments" class="cl-button secondary"><Wallet/>查看缴费单</RouterLink>
       </div>
       <img src="/hospital.svg" alt="">
     </section>

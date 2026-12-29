@@ -13,6 +13,24 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class PaymentController {
     private final PaymentService payments;
+    private final PatientCheckInService checkIns;
+
+    @GetMapping("/api/v1/pay/orders")
+    @SecurityRequirement(name = "bearer")
+    public Result<org.carelink.common.PageResult<PaymentService.Summary>> list(
+            @RequestParam(required = false) String bizType, @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "10") int size) {
+        SecurityUtils.requireRole("PATIENT");
+        return Result.ok(payments.listOwn(SecurityUtils.currentUser(), bizType, status, page, size), MDC.get("traceId"));
+    }
+
+    @PostMapping("/api/v1/pay/orders/{payOrderNo}/check-in")
+    @SecurityRequirement(name = "bearer")
+    public Result<PatientCheckInService.Receipt> checkIn(@PathVariable String payOrderNo,
+            @RequestParam(required = false) Long sourceId, @RequestHeader("Authorization") String bearer) {
+        var order = payments.requireCheckIn(payOrderNo, SecurityUtils.currentUser(), sourceId);
+        return Result.ok(checkIns.submit(order, sourceId, bearer), MDC.get("traceId"));
+    }
 
     @PostMapping("/api/v1/pay/orders/{payOrderNo}/pay")
     @SecurityRequirement(name = "bearer")

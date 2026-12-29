@@ -37,6 +37,11 @@ class PatientAccessAdapter implements PatientAccessPort {
         return patients.verifyAccess(userId, patientId, AccessPurpose.REGISTRATION, null, null, null).allowed();
     }
 
+    @Override
+    public boolean isSelf(long userId, long patientId) {
+        return patients.isSelf(userId, patientId);
+    }
+
     private boolean isStaff(long userId) {
         var codeById = roles.selectList(Wrappers.<Role>lambdaQuery().eq(Role::getStatus, "ENABLED"))
                 .stream().collect(Collectors.toMap(Role::getId, Role::getRoleCode));

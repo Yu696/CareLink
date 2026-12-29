@@ -52,6 +52,51 @@ async function createRegistrationOrder(page: Page): Promise<CreatedOrder> {
   return order as CreatedOrder
 }
 
+test('首页进入缴费中心，按类型与状态查到本账号挂号单', async ({ page }) => {
+  await login(page, 'demo_patient', process.env.CARELINK_DEMO_PASSWORD!)
+  const order = await createRegistrationOrder(page)
+  await page.goto('/home')
+  await page.getByRole('link', {name:'查看缴费单'}).click()
+  await page.getByLabel('费用类型').selectOption('REGISTRATION')
+  await page.getByLabel('缴费状态').selectOption('PENDING_PAYMENT')
+  await page.locator('article').filter({hasText:order.orderNo}).getByText('去缴费').click()
+  await expect(page).toHaveURL('/pay/' + order.payOrderNo)
+  await expect(page.getByRole('button', { name: /确认模拟支付/ })).toBeVisible()
+})
+
+for (const exam of [true, false]) {
+  test((exam ? '检查分项' : '处方整单') + '缴费后手动签到，失败可重试', async ({page}) => {
+    await login(page, 'demo_patient', process.env.CARELINK_DEMO_PASSWORD!)
+    const order = {payOrderNo:'TEST', bizType:exam ? 'EXAM_ORDER' : 'PRESCRIPTION', bizOrderNo:'B1',
+      title:'测试缴费', amount:20, paidAmount:0, refundedAmount:0, status:'PENDING_PAYMENT',
+      selfPatient:true, checkInEnabled:true, items:['501','502'].map(sourceId => ({
+        sourceId, itemName:'项目' + sourceId, itemType:exam ? 'EXAM_FEE' : 'DRUG_FEE', unitPrice:10, quantity:1, amount:10,
+      }))}
+    const paths: string[] = []
+    await page.route('**/api/v1/pay/orders/TEST**', route => {
+      const url = new URL(route.request().url())
+      if (url.pathname.endsWith('/pay')) Object.assign(order, {status:'PAID', paidAmount:20})
+      if (url.pathname.endsWith('/check-in')) {
+        paths.push(route.request().method() + url.search)
+        return route.fulfill({json:paths.length === 1 ? {code:42504,message:'签到未确认'} :
+          {code:200,data:{checkInStatus:'CHECKED_IN',checkedInAt:'2026-12-29T01:00:00Z'}}})
+      }
+      return route.fulfill({json:{code:200,data:order}})
+    })
+    await page.goto('/pay/TEST')
+    await page.getByRole('button', {name:/确认模拟支付/}).click()
+    const buttons = page.getByRole('button', {name:exam ? '检查签到' : '取药签到'})
+    await expect(buttons).toHaveCount(exam ? 2 : 1)
+    expect(paths).toEqual([])
+    await buttons.last().click()
+    await expect(page.getByText('重新签到')).toBeVisible()
+    await page.getByText('重新签到').click()
+    await expect(page.getByText(/已签到 ·/)).toBeVisible()
+    await expect(buttons).toHaveCount(exam ? 1 : 0)
+    expect(paths).toEqual(Array(2).fill(exam ? 'POST?sourceId=502' : 'POST'))
+  })
+}
+
 test('挂号订单进入收银台、模拟支付后回挂号详情并展示结果，刷新可恢复（桌面 1440px）', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await login(page, 'demo_patient', process.env.CARELINK_DEMO_PASSWORD!)
