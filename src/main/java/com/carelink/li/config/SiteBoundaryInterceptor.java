@@ -10,7 +10,8 @@ import java.util.List;
 /**
  * 按监听端口划分两个独立站点：
  * 主端口（默认 8081）只属于药房发药系统；检查检验端口（默认 8082）只属于检查检验系统。
- * 两个站点共享健康检查和静态基础资源，但不共享页面入口、业务导航或业务接口。
+ * 两个站点共享健康检查、静态基础资源和受服务凭据保护的 /internal/li/v1/**；
+ * 浏览器页面入口、业务导航和 /api/li/v1/** 业务接口仍按端口隔离。
  */
 public final class SiteBoundaryInterceptor implements HandlerInterceptor {
 
@@ -55,6 +56,11 @@ public final class SiteBoundaryInterceptor implements HandlerInterceptor {
 
     private boolean allowOrRedirect(HttpServletRequest request, HttpServletResponse response, String path,
                                     boolean pharmacyPortRequest) throws IOException {
+        // 跨组内部接口由 X-Service-Token 保护，并非浏览器页面/业务接口；沈组只有一个李组基地址，
+        // 因此两个端口都必须能到达 /internal/li/v1/**，否则同一入口会有一部分路径 404。
+        if (path.equals("/internal/li/v1") || path.startsWith("/internal/li/v1/")) {
+            return true;
+        }
         String redirect = redirectTarget(path, pharmacyPortRequest);
         if (redirect != null && isRead(request)) {
             String context = request.getContextPath();
