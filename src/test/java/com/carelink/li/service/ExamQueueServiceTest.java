@@ -1,9 +1,11 @@
 package com.carelink.li.service;
 
 import com.carelink.li.common.BizException;
+import com.carelink.li.config.InternalServiceAuth;
 import com.carelink.li.dto.ExamLine.*;
 import com.carelink.li.dto.ExamAssignRequest;
 import com.carelink.li.dto.ExamAssignResponse;
+import com.carelink.li.dto.ExamReport.ReadScope;
 import com.carelink.li.entity.*;
 import com.carelink.li.mapper.*;
 import com.carelink.li.mapper.ExamLineMapper.*;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.time.Instant;
 import java.util.List;
@@ -33,7 +36,8 @@ class ExamQueueServiceTest {
             locks, executions, queues, client, replay, mock(PlatformTransactionManager.class));
     private final ExamExecution task = new ExamExecution();
     private final ExamQueue queue = new ExamQueue();
-    private final ExamWorkflowGuard guard = new ExamWorkflowGuard(service,line,locks,client,replay,"test");
+    private final ExamWorkflowGuard guard = new ExamWorkflowGuard(service,line,locks,client,replay,
+            new InternalServiceAuth("test"));
     private final Device idle = new Device(11,31,20,"IDLE","CT1");
     private final Instant checked = Instant.parse("2026-12-21T06:02:00Z");
 
@@ -147,5 +151,25 @@ class ExamQueueServiceTest {
             return new ExamAssignResponse("701","801","11","ref","ok","ASSIGNED",true);
         });
         verify(line).markConfirmed(anyLong(),eq("ASSIGNED-701-987"),anyString());
+    }
+
+    @Test
+    void diagnosisAdviceRequiresServiceTokenAndReadScope() {
+        var request = new MockHttpServletRequest();
+        request.addHeader("X-Service-Token", "test");
+        request.setAttribute("examReadScope", new ReadScope(1001L, 88L));
+        when(line.authorizedOrder(7001L, 1001L, 88L)).thenReturn(true);
+        assertDoesNotThrow(() -> guard.requireOrder(request, "7001"));
+
+        var bearerOnly = new MockHttpServletRequest();
+        bearerOnly.addHeader("Authorization", "Bearer test");
+        bearerOnly.setAttribute("examReadScope", new ReadScope(1001L, 88L));
+        assertEquals(401, assertThrows(BizException.class,
+                () -> guard.requireOrder(bearerOnly, "7001")).code());
+
+        var noGrantScope = new MockHttpServletRequest();
+        noGrantScope.addHeader("X-Service-Token", "test");
+        assertEquals(403, assertThrows(BizException.class,
+                () -> guard.requireOrder(noGrantScope, "7001")).code());
     }
 }

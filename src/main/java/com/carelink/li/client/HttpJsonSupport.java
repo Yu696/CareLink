@@ -56,8 +56,17 @@ public final class HttpJsonSupport {
 
     public static BizException mapHttpFailure(RestClientResponseException e, String dependency) {
         int status = e.getStatusCode().value();
+        if (status == 401) {
+            return new BizException(ErrorCode.UNAUTHORIZED, dependency + " 要求重新认证");
+        }
         if (status == 403) {
             return new BizException(ErrorCode.FORBIDDEN, dependency + " 拒绝访问");
+        }
+        if (status == 404) {
+            return new BizException(ErrorCode.NOT_FOUND, dependency + " 未找到对应记录");
+        }
+        if (status == 409) {
+            return new BizException(ErrorCode.CONFLICT, dependency + " 幂等键或业务状态冲突");
         }
         if (status == 400) {
             return new BizException(ErrorCode.INVALID, dependency + " 判定请求参数有误");

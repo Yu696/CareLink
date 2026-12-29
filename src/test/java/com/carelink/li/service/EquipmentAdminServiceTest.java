@@ -1,6 +1,7 @@
 package com.carelink.li.service;
 
 import com.carelink.li.common.BizException;
+import com.carelink.li.config.InternalServiceAuth;
 import com.carelink.li.dto.EquipmentAdmin.*;
 import com.carelink.li.entity.MedicalEquipment;
 import com.carelink.li.mapper.*;
@@ -18,7 +19,7 @@ class EquipmentAdminServiceTest {
     final ExamWorkstationClient yu = mock(ExamWorkstationClient.class);
     final EquipmentAdminService service = new EquipmentAdminService(mapper,line,yu,
             new IdempotencyService(mock(IdempotencyRecordMapper.class),new ObjectMapper()),
-            mock(PlatformTransactionManager.class),"reader");
+            mock(PlatformTransactionManager.class), new InternalServiceAuth("reader"));
     final MedicalEquipment row = new MedicalEquipment();
 
     EquipmentAdminServiceTest() {
@@ -59,7 +60,7 @@ class EquipmentAdminServiceTest {
     @Test void separateReadCredential() {
         assertThrows(BizException.class, () -> service.requireInternal(null));
         assertThrows(BizException.class, () -> service.requireInternal("Bearer wrong"));
-        service.requireInternal("Bearer reader");
+        service.requireInternal("reader");
     }
 
     @Test void validatesInputAndKey() {

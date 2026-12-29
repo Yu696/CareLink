@@ -3,6 +3,7 @@ package com.carelink.li.service;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.carelink.li.common.BizException;
 import com.carelink.li.common.ErrorCode;
+import com.carelink.li.config.InternalServiceAuth;
 import com.carelink.li.dto.ExamAssignRequest;
 import com.carelink.li.dto.ExamAssignResponse;
 import com.carelink.li.dto.ExamReport.ReadScope;
@@ -10,13 +11,10 @@ import com.carelink.li.mapper.ExamLineMapper;
 import com.carelink.li.mapper.ExamTaskLockMapper;
 import com.carelink.li.port.ExamWorkstationClient;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -31,17 +29,17 @@ public class ExamWorkflowGuard {
     private final ExamTaskLockMapper locks;
     private final ExamWorkstationClient client;
     private final IdempotencyService replay;
-    private final String token;
+    private final InternalServiceAuth serviceAuth;
 
     public ExamWorkflowGuard(ExamQueueService queue, ExamLineMapper line, ExamTaskLockMapper locks,
-            ExamWorkstationClient client, IdempotencyService replay,
-            @Value("${CARELINK_SHEN_EXAM_SERVICE_TOKEN:}") String token) {
+             ExamWorkstationClient client, IdempotencyService replay,
+             InternalServiceAuth serviceAuth) {
         this.queue = queue;
         this.line = line;
         this.locks = locks;
         this.client = client;
         this.replay = replay;
-        this.token = token;
+        this.serviceAuth = serviceAuth;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -94,10 +92,7 @@ public class ExamWorkflowGuard {
     }
 
     public void requireOrder(HttpServletRequest request,String order) {
-        if (token.isBlank()) throw new BizException(ErrorCode.UNAVAILABLE);
-        String auth = request.getHeader("Authorization");
-        if (auth==null || !MessageDigest.isEqual(("Bearer "+token).getBytes(StandardCharsets.UTF_8),
-                auth.getBytes(StandardCharsets.UTF_8))) throw new BizException(ErrorCode.UNAUTHORIZED);
+        serviceAuth.require(request);
         if (!(request.getAttribute("examReadScope") instanceof ReadScope scope))
             throw new BizException(ErrorCode.FORBIDDEN);
         if (!line.authorizedOrder(id(order),scope.registrationId(),scope.patientId()))

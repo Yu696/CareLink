@@ -82,9 +82,9 @@ class SiteApiAuthInterceptorTest {
 
         SiteAuthDtos.AccountView admin = account("EXAM", "ADMIN");
         when(authService.session("EXAM", "admin-token")).thenReturn(admin);
-        MockHttpServletRequest accounts = request("GET", "/api/li/v1/admin/site-accounts", 8082);
-        accounts.addHeader("Authorization", "Bearer admin-token");
-        assertThat(interceptor.preHandle(accounts, new MockHttpServletResponse(), new Object())).isTrue();
+        MockHttpServletRequest adminEquipment = request("GET", "/api/li/v1/admin/medical-equipments/11", 8082);
+        adminEquipment.addHeader("Authorization", "Bearer admin-token");
+        assertThat(interceptor.preHandle(adminEquipment, new MockHttpServletResponse(), new Object())).isTrue();
     }
 
     @Test

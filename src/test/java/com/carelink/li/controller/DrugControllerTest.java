@@ -31,6 +31,7 @@ import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -39,11 +40,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {"DB_PASSWORD=unit-test-only"})
+@SpringBootTest(properties = {"DB_PASSWORD=unit-test-only", "CARELINK_LI_INBOUND_SERVICE_TOKEN=drug-test-token"})
 @AutoConfigureMockMvc
 class DrugControllerTest {
 
     private static final String ISO_TIME = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z";
+    private static final String SERVICE_TOKEN = "drug-test-token";
 
     @Autowired
     private MockMvc mockMvc;
@@ -58,7 +60,8 @@ class DrugControllerTest {
     void listReturnsUnifiedEnvelopeAndEchoesRequestId() throws Exception {
         when(drugService.listDrugs("阿莫")).thenReturn(new DrugListResponse(List.of(AMOXICILLIN)));
 
-        mockMvc.perform(get("/internal/li/v1/drugs").param("keyword", "阿莫")
+        mockMvc.perform(get("/internal/li/v1/drugs").header("X-Service-Token", SERVICE_TOKEN)
+                        .param("keyword", "阿莫")
                         .header("X-Request-Id", "trace-list-0001"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Request-Id", "trace-list-0001"))
@@ -81,7 +84,8 @@ class DrugControllerTest {
     void listWorksWithoutKeywordAndGeneratesTraceIdWhenMissing() throws Exception {
         when(drugService.listDrugs(null)).thenReturn(new DrugListResponse(List.of()));
 
-        MvcResult result = mockMvc.perform(get("/internal/li/v1/drugs"))
+        MvcResult result = mockMvc.perform(get("/internal/li/v1/drugs")
+                        .header("X-Service-Token", SERVICE_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.items.length()").value(0))
@@ -97,7 +101,8 @@ class DrugControllerTest {
 
     @Test
     void invalidIncomingRequestIdIsReplacedAndResponseStillCarriesTraceId() throws Exception {
-        mockMvc.perform(get("/internal/li/v1/drugs/5").header("X-Request-Id", "bad id with spaces"))
+        mockMvc.perform(get("/internal/li/v1/drugs/5").header("X-Service-Token", SERVICE_TOKEN)
+                        .header("X-Request-Id", "bad id with spaces"))
                 .andExpect(status().isOk())
                 .andExpect(header().exists("X-Request-Id"))
                 .andExpect(jsonPath("$.traceId").value(matchesPattern("[a-f0-9\\-]{36}")));
@@ -107,7 +112,7 @@ class DrugControllerTest {
     void getDrugReturnsDataDirectly() throws Exception {
         when(drugService.getDrug("5")).thenReturn(AMOXICILLIN);
 
-        mockMvc.perform(get("/internal/li/v1/drugs/5"))
+        mockMvc.perform(get("/internal/li/v1/drugs/5").header("X-Service-Token", SERVICE_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.drugId").value("5"))
@@ -120,7 +125,8 @@ class DrugControllerTest {
         when(drugService.getDrug("999")).thenThrow(
                 new BizException(ErrorCode.NOT_FOUND, "药品不存在或已停用: 999"));
 
-        mockMvc.perform(get("/internal/li/v1/drugs/999").header("X-Request-Id", "trace-404"))
+        mockMvc.perform(get("/internal/li/v1/drugs/999").header("X-Service-Token", SERVICE_TOKEN)
+                        .header("X-Request-Id", "trace-404"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(404))
                 .andExpect(jsonPath("$.message").value("药品不存在或已停用: 999"))
@@ -133,7 +139,7 @@ class DrugControllerTest {
     void invalidDrugIdIsMappedToHttp400() throws Exception {
         when(drugService.getDrug("abc")).thenThrow(new BizException(ErrorCode.INVALID, "drugId 格式不正确: abc"));
 
-        mockMvc.perform(get("/internal/li/v1/drugs/abc"))
+        mockMvc.perform(get("/internal/li/v1/drugs/abc").header("X-Service-Token", SERVICE_TOKEN))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("drugId 格式不正确: abc"));
@@ -145,6 +151,7 @@ class DrugControllerTest {
                 List.of(new ShortageItem("7", "布洛芬缓释胶囊", new BigDecimal("10"), new BigDecimal("8.000")))));
 
         mockMvc.perform(post("/internal/li/v1/drugs/stock-check")
+                        .header("X-Service-Token", SERVICE_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"items\":[{\"drugId\":\"7\",\"drugNumber\":10}]}"))
                 .andExpect(status().isOk())
@@ -167,7 +174,7 @@ class DrugControllerTest {
     void stockCheckEmptyBodyReachesServiceWhichRejectsIt() throws Exception {
         when(drugService.checkStock(null)).thenThrow(new BizException(ErrorCode.INVALID, "items 不能为空"));
 
-        mockMvc.perform(post("/internal/li/v1/drugs/stock-check"))
+        mockMvc.perform(post("/internal/li/v1/drugs/stock-check").header("X-Service-Token", SERVICE_TOKEN))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("items 不能为空"));
@@ -176,6 +183,7 @@ class DrugControllerTest {
     @Test
     void malformedJsonIsMappedToHttp400() throws Exception {
         mockMvc.perform(post("/internal/li/v1/drugs/stock-check")
+                        .header("X-Service-Token", SERVICE_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"items\":["))
                 .andExpect(status().isBadRequest())
@@ -191,6 +199,7 @@ class DrugControllerTest {
                 List.of(new InteractionItem("5", "阿莫西林胶囊", "7", "布洛芬缓释胶囊", "MILD", "需观察"))));
 
         mockMvc.perform(post("/internal/li/v1/drugs/interaction-check")
+                        .header("X-Service-Token", SERVICE_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"drugIds\":[\"5\",\"6\",\"7\"]}"))
                 .andExpect(status().isOk())
@@ -220,10 +229,23 @@ class DrugControllerTest {
     }
 
     @Test
+    void internalDrugEndpointsRequireServiceTokenHeaderNotLegacyBearer() throws Exception {
+        mockMvc.perform(get("/internal/li/v1/drugs"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
+        mockMvc.perform(get("/internal/li/v1/drugs")
+                        .header("Authorization", "Bearer " + SERVICE_TOKEN))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
+        verifyNoInteractions(drugService);
+    }
+
+    @Test
     void unexpectedExceptionDoesNotLeakInternalMessage() throws Exception {
         when(drugService.getDrug("500")).thenThrow(new IllegalStateException("secret-sql-and-stack"));
 
-        String body = mockMvc.perform(get("/internal/li/v1/drugs/500"))
+        String body = mockMvc.perform(get("/internal/li/v1/drugs/500")
+                        .header("X-Service-Token", SERVICE_TOKEN))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.message").value("服务处理失败"))
@@ -235,7 +257,8 @@ class DrugControllerTest {
     void dataAccessFailureIsReportedAsUnavailableWithoutDatabaseDetails() throws Exception {
         when(drugService.getDrug("503")).thenThrow(new DataAccessResourceFailureException("jdbc password=leak"));
 
-        String body = mockMvc.perform(get("/internal/li/v1/drugs/503"))
+        String body = mockMvc.perform(get("/internal/li/v1/drugs/503")
+                        .header("X-Service-Token", SERVICE_TOKEN))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value(503))
                 .andExpect(jsonPath("$.message").value("服务暂时不可用"))

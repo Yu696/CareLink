@@ -2,10 +2,10 @@ package com.carelink.li.port;
 
 import com.carelink.li.common.BizException;
 import com.carelink.li.common.ErrorCode;
+import com.carelink.li.client.YuAuthClient;
+import com.carelink.li.config.CareLinkClientProperties;
 import com.carelink.li.mapper.ExamLineMapper.Staff;
-import com.carelink.li.service.SiteAuthService;
 import com.fasterxml.jackson.databind.JsonNode;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -21,109 +21,69 @@ public class ExamWorkstationClient {
     private final RestClient http;
     private final String yu;
     private final String shen;
-    private final String yuAuth;
-    private final String shenAuth;
-    private final boolean preview;
-    private final SiteAuthService siteAuth;
+    private final String yuServiceToken;
+    private final String shenServiceToken;
+    private final boolean yuConfigured;
+    private final boolean shenConfigured;
+    private final YuAuthClient yuAuth;
 
-    public ExamWorkstationClient(@Value("${CARELINK_EXAM_YU_URL:}") String yu,
-                                 @Value("${CARELINK_EXAM_SHEN_URL:}") String shen,
-                                 @Value("${CARELINK_EXAM_YU_TOKEN:}") String yuToken,
-                                 @Value("${CARELINK_EXAM_SHEN_TOKEN:}") String shenToken,
-                                 @Value("${CARELINK_EXAM_QUEUE_PREVIEW:false}") boolean preview,
-                                 SiteAuthService siteAuth) {
-        this.yu = yu;
-        this.shen = shen;
-        this.yuAuth = yuToken;
-        this.shenAuth = "Bearer " + shenToken;
-        this.preview = preview;
-        this.siteAuth = siteAuth;
+    public ExamWorkstationClient(CareLinkClientProperties properties, YuAuthClient yuAuth) {
+        this.yu = properties.getYu().getBaseUrl();
+        this.shen = properties.getShen().getBaseUrl();
+        this.yuServiceToken = properties.getYu().getServiceToken();
+        this.shenServiceToken = properties.getShen().getServiceToken();
+        this.yuConfigured = properties.getYu().configured();
+        this.shenConfigured = properties.getShen().configured();
+        this.yuAuth = yuAuth;
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(1500);
         factory.setReadTimeout(3000);
         this.http = RestClient.builder().requestFactory(factory).requestInterceptor(new ExamHttpTrace()).build();
     }
 
-    // 工作站入队、分诊的操作角色和响应格式待组内确认，未开启联调时禁止发送试拟载荷。
+    /**
+     * 检查医生身份：余组 AUTH-04 校验用户令牌 + EXAM_DOCTOR 角色，COM-09 用 userId 换 doctorId。
+     */
     public long operator(String auth) {
         if (auth == null || !auth.startsWith("Bearer ") || auth.substring(7).isBlank()) {
             throw new BizException(ErrorCode.UNAUTHORIZED);
         }
-        var localAccount = siteAuth.examAccountFromAuthorization(auth);
-        if (localAccount != null) {
-            if (localAccount.roles() == null || !localAccount.roles().contains(SiteAuthService.ROLE_EXAM_DOCTOR)
-                    || localAccount.doctorId() == null) {
-                throw new BizException(ErrorCode.FORBIDDEN, "当前账号没有检查检验医生岗位权限");
-            }
-            return Long.parseLong(localAccount.doctorId());
+        YuAuthClient.Account account = yuAuth.me(auth);
+        if (account.roles() == null || !account.roles().contains("EXAM_DOCTOR")) {
+            throw new BizException(ErrorCode.FORBIDDEN, "当前账号没有检查检验医生岗位权限");
         }
-        if (!preview || yu.isBlank() || shen.isBlank() || yuAuth.isBlank() || shenAuth.isBlank()
-                || shenAuth.substring(7).isBlank()) {
-            throw new BizException(ErrorCode.UNAVAILABLE, "检查工作站联调配置尚未启用");
-        }
-        var account = get(yu + "/api/v1/auth/me", auth);
-        boolean exam = false;
-        for (var role : account.path("roles")) exam |= "EXAM_DOCTOR".equals(role.textValue());
-        if (!exam) throw new BizException(ErrorCode.FORBIDDEN);
-        var mapped = getInternal(yu + "/internal/v1/doctors/by-user/" + identifier(account, "userId"), yuAuth);
-        if (!"ACTIVE".equals(mapped.path("status").textValue())) throw new BizException(ErrorCode.FORBIDDEN);
-        return identifier(mapped, "doctorId");
+        return mappedDoctorId(account);
     }
 
     public long equipmentAdmin(String auth) {
         if (auth == null || !auth.startsWith("Bearer ") || auth.substring(7).isBlank())
             throw new BizException(ErrorCode.UNAUTHORIZED);
-        var localAccount = siteAuth.examAccountFromAuthorization(auth);
-        if (localAccount != null) {
-            if (localAccount.roles() == null || !localAccount.roles().contains(SiteAuthService.ROLE_ADMIN)) {
-                throw new BizException(ErrorCode.FORBIDDEN, "仅管理员可以维护仪器档案");
-            }
-            return Long.parseLong(localAccount.accountId());
+        YuAuthClient.Account account = yuAuth.me(auth);
+        if (account.roles() != null && account.roles().contains("ADMIN")) {
+            return parseId(account.userId());
         }
-        if (!preview || yu.isBlank()) throw unavailable();
-        var account = get(yu + "/api/v1/auth/me", auth);
-        if ("ENABLED".equals(account.path("status").textValue()) && account.path("roles").isArray()) {
-            for (var role : account.path("roles")) {
-                if ("ADMIN".equals(role.textValue())) return identifier(account, "userId");
-            }
-        }
-        throw new BizException(ErrorCode.FORBIDDEN);
+        throw new BizException(ErrorCode.FORBIDDEN, "仅管理员可以维护仪器档案");
     }
 
     public void requireDepartment(String auth, long department) {
-        var localAccount = siteAuth.examAccountFromAuthorization(auth);
-        if (localAccount != null) {
-            // 管理员不绑定医生档案，可维护任意合法科室的仪器；临床账号仍只能操作本科室。
-            if (localAccount.roles() != null && localAccount.roles().contains(SiteAuthService.ROLE_ADMIN)) {
-                return;
-            }
-            if (!Long.toString(department).equals(localAccount.departmentId())) {
-                throw new BizException(ErrorCode.UNPROCESSABLE, "科室已停用或不匹配");
-            }
-            return;
-        }
+        if (!yuConfigured) throw unavailable();
         var dept = get(yu + "/api/v1/departments/" + department, auth);
         if (identifier(dept, "departmentId") != department || !"ENABLED".equals(dept.path("status").textValue()))
             throw new BizException(ErrorCode.UNPROCESSABLE, "科室已停用或不匹配");
     }
 
     public void qualify(Staff staff) {
-        if (yuAuth.isBlank()) throw unavailable();
+        if (!yuConfigured) throw unavailable();
         var doctor = getInternal(yu + "/internal/v1/doctors/" + staff.doctorId()
-                + "?departmentId=" + staff.departmentId() + "&roleCode=EXAM_DOCTOR", yuAuth);
+                + "?departmentId=" + staff.departmentId() + "&roleCode=EXAM_DOCTOR", yuServiceToken);
         if (!qualified(doctor, staff)) throw new BizException(ErrorCode.FORBIDDEN);
-    }
-
-    /** 是否为检查检验本站登录的工作站账号会话（不是余组医生访问令牌）。 */
-    public boolean usesLocalExamSession(String auth) {
-        return siteAuth.examAccountFromAuthorization(auth) != null;
     }
 
     public Set<Long> eligible(Set<Long> doctors, long department) {
         var ids = doctors.stream().map(String::valueOf).toList();
         var result = new HashSet<Long>();
         for (int page = 1; page <= (ids.size() + 99) / 100; page++) {
-            var data = post(yu + "/internal/v1/doctors/search", yuAuth, null,
+            var data = post(yu + "/internal/v1/doctors/search", yuServiceToken, null,
                     Map.of("doctorIds", ids, "departmentIds", List.of(Long.toString(department)),
                             "roleCode", "EXAM_DOCTOR", "enabled", true, "page", page, "size", 100));
             if (!data.path("items").isArray()) throw unavailable();
@@ -146,7 +106,9 @@ public class ExamWorkstationClient {
     }
 
     public Instant checkIn(long request, long registration) {
-        var data = get(shen + "/internal/shen/v1/exam-requests/" + request + "/check-in", shenAuth);
+        if (!shenConfigured) throw unavailable();
+        var data = getInternal(shen + "/internal/shen/v1/exam-requests/" + request + "/check-in",
+                shenServiceToken);
         if (identifier(data, "examRequestId") != request || identifier(data, "registrationId") != registration
                 || !"CHECKED_IN".equals(data.path("checkInStatus").textValue())
                 || !"CHECKED_IN".equals(data.path("examState").textValue())
@@ -205,5 +167,23 @@ public class ExamWorkstationClient {
 
     private BizException unavailable() {
         return new BizException(ErrorCode.UNAVAILABLE, "工作站依赖不可用或响应格式错误");
+    }
+
+    private long mappedDoctorId(YuAuthClient.Account account) {
+        YuAuthClient.DoctorMapping mapping = yuAuth.mapDoctor(account.userId())
+                .orElseThrow(() -> new BizException(ErrorCode.FORBIDDEN, "余组账号没有对应的人员档案"));
+        if (!"ACTIVE".equals(mapping.status())) {
+            throw new BizException(ErrorCode.FORBIDDEN, "余组人员档案不是有效在职状态");
+        }
+        return parseId(mapping.doctorId());
+    }
+
+    private long parseId(String text) {
+        if (text == null || !text.matches("[1-9][0-9]{0,18}")) throw unavailable();
+        try {
+            return Long.parseLong(text);
+        } catch (NumberFormatException ignored) {
+            throw unavailable();
+        }
     }
 }

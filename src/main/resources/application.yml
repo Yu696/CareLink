@@ -5,21 +5,23 @@ carelink:
   site:
     # 8081 (server.port) is the pharmacy site; the exam site listens on this separate port.
     exam-port: ${CARELINK_EXAM_PORT:8082}
-    # 首次部署的 ADMIN 工作站账号（没有公开的职工注册入口）。两者都留空则不创建。
-    bootstrap-admin:
-      username: ${CARELINK_SITE_ADMIN_USERNAME:}
-      password: ${CARELINK_SITE_ADMIN_PASSWORD:}
-      display-name: ${CARELINK_SITE_ADMIN_DISPLAY_NAME:系统管理员}
   ai:
     base-url: ${CARELINK_AI_BASE_URL:}
     service-token: ${CARELINK_AI_SERVICE_TOKEN:}
     connect-timeout-ms: ${CARELINK_AI_CONNECT_TIMEOUT_MS:5000}
     read-timeout-ms: ${CARELINK_AI_READ_TIMEOUT_MS:75000}
   shen:
-    base-url: ${CARELINK_SHEN_BASE_URL:}
-    service-token: ${CARELINK_SHEN_SERVICE_TOKEN:}
+    # 兼容原检查工作站使用的 CARELINK_EXAM_SHEN_* 变量名。
+    base-url: ${CARELINK_SHEN_BASE_URL:${CARELINK_EXAM_SHEN_URL:}}
+    service-token: ${CARELINK_SHEN_SERVICE_TOKEN:${CARELINK_EXAM_SHEN_TOKEN:}}
     connect-timeout-ms: ${CARELINK_SHEN_CONNECT_TIMEOUT_MS:5000}
     read-timeout-ms: ${CARELINK_SHEN_READ_TIMEOUT_MS:15000}
+  yu:
+    # 余组统一身份/公共模块入口；兼容原检查工作站使用的 CARELINK_EXAM_YU_* 变量名。
+    base-url: ${CARELINK_YU_BASE_URL:${CARELINK_EXAM_YU_URL:}}
+    service-token: ${CARELINK_YU_SERVICE_TOKEN:${CARELINK_EXAM_YU_TOKEN:}}
+    connect-timeout-ms: ${CARELINK_YU_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${CARELINK_YU_READ_TIMEOUT_MS:15000}
 
 spring:
   application:

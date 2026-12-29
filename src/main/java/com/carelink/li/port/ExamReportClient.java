@@ -2,10 +2,10 @@ package com.carelink.li.port;
 
 import com.carelink.li.common.BizException;
 import com.carelink.li.common.ErrorCode;
+import com.carelink.li.config.CareLinkClientProperties;
 import com.carelink.li.dto.ExamLine;
 import com.carelink.li.entity.ExamExecution;
 import com.fasterxml.jackson.databind.JsonNode;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -25,15 +25,16 @@ public class ExamReportClient {
     private final String shen;
     private final String yuToken;
     private final String shenToken;
+    private final boolean yuConfigured;
+    private final boolean shenConfigured;
 
-    public ExamReportClient(@Value("${CARELINK_EXAM_YU_URL:}") String yu,
-                            @Value("${CARELINK_EXAM_SHEN_URL:}") String shen,
-                            @Value("${CARELINK_EXAM_YU_TOKEN:}") String yuToken,
-                            @Value("${CARELINK_EXAM_SHEN_TOKEN:}") String shenToken) {
-        this.yu = yu;
-        this.shen = shen;
-        this.yuToken = yuToken;
-        this.shenToken = shenToken;
+    public ExamReportClient(CareLinkClientProperties properties) {
+        this.yu = properties.getYu().getBaseUrl();
+        this.shen = properties.getShen().getBaseUrl();
+        this.yuToken = properties.getYu().getServiceToken();
+        this.shenToken = properties.getShen().getServiceToken();
+        this.yuConfigured = properties.getYu().configured();
+        this.shenConfigured = properties.getShen().configured();
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(1500);
         factory.setReadTimeout(5000);
@@ -41,6 +42,7 @@ public class ExamReportClient {
     }
 
     public String upload(long request, byte[] bytes, String key) {
+        if (!yuConfigured) throw unavailable();
         var form = new LinkedMultiValueMap<String, Object>();
         form.add("bizType", "REPORT");
         form.add("bizId", Long.toString(request));
@@ -56,6 +58,7 @@ public class ExamReportClient {
     }
 
     public void checkFile(long request, String fileId) {
+        if (!yuConfigured) throw unavailable();
         ExamLine.id(fileId);
         var file = exchange(http.get().uri(yu + "/internal/v1/files/{id}?bizType=REPORT&bizId={request}",
                 fileId, request).headers(h -> h.set("X-Service-Token", yuToken)));
@@ -72,8 +75,10 @@ public class ExamReportClient {
     }
 
     public void sync(long id, Map<String, String> payload, String key) {
+        if (!shenConfigured) throw unavailable();
         exchange(http.post().uri(shen + "/internal/shen/v1/exam-requests/{id}/execution", id)
-                .headers(h -> h.setBearerAuth(shenToken)).header("Idempotency-Key", key).body(payload));
+                .headers(h -> h.set("X-Service-Token", shenToken))
+                .header("Idempotency-Key", key).body(payload));
     }
 
     public static Map<String, String> payload(ExamExecution row) {
@@ -102,6 +107,10 @@ public class ExamReportClient {
         } catch (RestClientException ignored) {
             // 不向前端或日志暴露文件内容、上游响应正文和凭据。
         }
-        throw new BizException(ErrorCode.UNAVAILABLE, "外部服务未确认，请使用原幂等键重试");
+        throw unavailable();
+    }
+
+    private static BizException unavailable() {
+        return new BizException(ErrorCode.UNAVAILABLE, "外部服务未确认，请使用原幂等键重试");
     }
 }

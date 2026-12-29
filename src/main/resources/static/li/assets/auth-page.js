@@ -5,11 +5,11 @@
     if (site !== 'PHARMACY' && site !== 'EXAM') return;
     var config = site === 'PHARMACY' ? {
         login: '/pharmacy/login.html',
-        workbench: '/pharmacy/index.html?v=20261227j'
+        workbench: '/pharmacy/index.html?v=20261229a'
     } : {
         login: '/exam/login.html',
-        workbench: '/exam/index.html?v=20261227j',
-        equipment: '/equipment/index.html?v=20261227j'
+        workbench: '/exam/index.html?v=20261229a',
+        equipment: '/equipment/index.html?v=20261229a'
     };
 
     function targetFor(account) {

@@ -64,23 +64,23 @@ public class EquipmentStateController {
     }
 
     @GetMapping(INTERNAL)
-    public Result<List<State>> internal(@RequestHeader(value="Authorization",required=false) String auth,
+    public Result<List<State>> internal(@RequestHeader(value="X-Service-Token",required=false) String serviceToken,
                                         @ModelAttribute Filter filter) {
-        service.requireInternal(auth);
+        service.requireInternal(serviceToken);
         return Result.ok(service.list(filter));
     }
 
     @GetMapping(INTERNAL+"/{equipment}/state")
-    public Result<State> state(@RequestHeader(value="Authorization",required=false) String auth,
+    public Result<State> state(@RequestHeader(value="X-Service-Token",required=false) String serviceToken,
                                @PathVariable String equipment) {
-        service.requireInternal(auth);
+        service.requireInternal(serviceToken);
         return Result.ok(service.state(id(equipment)));
     }
 
     @GetMapping(INTERNAL+"/assignable")
-    public Result<List<State>> assignable(@RequestHeader(value="Authorization",required=false) String auth,
+    public Result<List<State>> assignable(@RequestHeader(value="X-Service-Token",required=false) String serviceToken,
                                           @ModelAttribute Filter f) {
-        service.requireInternal(auth);
+        service.requireInternal(serviceToken);
         return Result.ok(service.list(new Filter(f.departmentId(),f.equipType(),true,true,
                 f.medicalTechnologyId(),true,f.keyword())));
     }

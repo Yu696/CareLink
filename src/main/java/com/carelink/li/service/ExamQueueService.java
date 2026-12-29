@@ -113,7 +113,7 @@ public class ExamQueueService {
         if (key == null || key.isBlank() || key.length() > 64) throw new BizException(ErrorCode.INVALID);
         var staff = line.staff(client.operator(auth));
         if (staff == null) throw new BizException(ErrorCode.FORBIDDEN);
-        if (!client.usesLocalExamSession(auth)) client.qualify(staff);
+        client.qualify(staff);
         return staff;
     }
 

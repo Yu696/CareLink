@@ -4,7 +4,12 @@ import com.carelink.li.client.HttpAiStructuredAdapter;
 import com.carelink.li.client.HttpAllergyQueryAdapter;
 import com.carelink.li.client.HttpEmrSummaryAdapter;
 import com.carelink.li.client.HttpExamExecutionWritebackAdapter;
+import com.carelink.li.client.HttpPaymentAdapter;
+import com.carelink.li.client.HttpPharmacyCheckInAdapter;
 import com.carelink.li.client.HttpPharmacyReviewAiAdapter;
+import com.carelink.li.client.HttpPrescriptionQueryAdapter;
+import com.carelink.li.client.HttpPrescriptionWritebackAdapter;
+import com.carelink.li.client.HttpStaffDirectoryAdapter;
 import com.carelink.li.common.BizException;
 import com.carelink.li.common.ErrorCode;
 import com.carelink.li.port.AiStructuredPort;
@@ -40,28 +45,41 @@ public class ExternalPortConfiguration {
     }
 
     @Bean
-    public PharmacyCheckInPort pharmacyCheckInPort() {
+    public PharmacyCheckInPort pharmacyCheckInPort(CareLinkClientProperties properties, ObjectMapper objectMapper) {
+        if (properties.getShen().configured()) {
+            return new HttpPharmacyCheckInAdapter(properties, objectMapper);
+        }
         return prescriptionNo -> {
             throw new BizException(ErrorCode.UNAVAILABLE, "沈组 SH-CHK-04 药房签到查询适配器尚未配置");
         };
     }
 
     @Bean
-    public PrescriptionQueryPort prescriptionQueryPort() {
+    public PrescriptionQueryPort prescriptionQueryPort(CareLinkClientProperties properties, ObjectMapper objectMapper) {
+        if (properties.getShen().configured()) {
+            return new HttpPrescriptionQueryAdapter(properties, objectMapper);
+        }
         return prescriptionNo -> {
             throw new BizException(ErrorCode.UNAVAILABLE, "沈组 SH-RX-06 处方查询适配器尚未配置");
         };
     }
 
     @Bean
-    public StaffDirectoryPort staffDirectoryPort() {
+    public StaffDirectoryPort staffDirectoryPort(CareLinkClientProperties properties, ObjectMapper objectMapper) {
+        if (properties.getYu().configured()) {
+            return new HttpStaffDirectoryAdapter(properties, objectMapper);
+        }
         return (doctorId, roleCode, departmentId) -> {
             throw new BizException(ErrorCode.UNAVAILABLE, "余组 COM-07 人员目录查询适配器尚未配置");
         };
     }
 
     @Bean
-    public PrescriptionWritebackPort prescriptionWritebackPort() {
+    public PrescriptionWritebackPort prescriptionWritebackPort(CareLinkClientProperties properties,
+                                                                ObjectMapper objectMapper) {
+        if (properties.getShen().configured()) {
+            return new HttpPrescriptionWritebackAdapter(properties, objectMapper);
+        }
         return (prescriptionNo, request, idempotencyKey) -> {
             throw new BizException(ErrorCode.UNAVAILABLE, "沈组 SH-RX-07 药房状态回写适配器尚未配置");
         };
@@ -110,7 +128,10 @@ public class ExternalPortConfiguration {
     }
 
     @Bean
-    public PaymentPort paymentPort() {
+    public PaymentPort paymentPort(CareLinkClientProperties properties, ObjectMapper objectMapper) {
+        if (properties.getYu().configured()) {
+            return new HttpPaymentAdapter(properties, objectMapper);
+        }
         return new PaymentPort() {
             @Override
             public com.carelink.li.dto.PaymentCreateResult createOrder(

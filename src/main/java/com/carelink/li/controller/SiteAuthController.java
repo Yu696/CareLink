@@ -20,8 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Duration;
 
 /**
- * 两个功能端各自的工作站登录：登录、登录态查询、退出。
- * 端由监听端口决定；账号和会话只能用于本端。职工账号由管理员在账号管理接口创建，这里不提供注册。
+ * 两个功能端各自的工作站登录：登录、登录态查询、退出均转调余组统一身份 AUTH-02/04/03。
+ * 端由监听端口决定；账号和会话只能用于本端。李组不创建职工账号，也不提供注册。
  */
 @RestController
 @RequestMapping("/api/li/v1/site-auth")

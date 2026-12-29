@@ -349,7 +349,8 @@ public class PharmacyDispenseService {
         prescriptionWritebackPort.writePharmacyStatus(prescriptionNo, returned, idempotencyKey);
 
         PaymentCloseResult close = paymentPort.closeOrder(new PaymentCloseRequest(
-                PharmacyRules.BIZ_TYPE_PRESCRIPTION, prescriptionNo, PharmacyRules.REASON_OUT_OF_STOCK), idempotencyKey);
+                payOrderNo, PharmacyRules.BIZ_TYPE_PRESCRIPTION, prescriptionNo,
+                PharmacyRules.REASON_OUT_OF_STOCK), idempotencyKey);
         if (close == null || !PharmacyRules.STATUS_CLOSED.equals(close.status())) {
             throw new BizException(ErrorCode.UNAVAILABLE, "余组 PAY-C04 关单未返回成功结果，处方保持 RETURNED 待核实");
         }

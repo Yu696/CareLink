@@ -14,7 +14,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
  * <ul>
  *   <li>药房业务：必须登录 PHARMACY 本站，且角色为 PHARMACIST；</li>
  *   <li>检查检验业务：必须登录 EXAM 本站，且角色为 EXAM_DOCTOR；</li>
- *   <li>仪器档案管理与职工账号管理：必须为 ADMIN。</li>
+ *   <li>仪器档案管理：必须为 ADMIN。</li>
  * </ul>
  * 仅登录/会话查询/退出 public；内部跨组接口（/internal/**）保持各自的服务身份校验。
  * 非站点端口（MockMvc 单元测试）不做判定，与 SiteBoundaryInterceptor 的测试口径一致。
@@ -58,7 +58,6 @@ public final class SiteApiAuthInterceptor implements HandlerInterceptor {
     static String requiredRole(String path) {
         if (!path.startsWith("/api/li/v1/")) return null;
         if (path.startsWith("/api/li/v1/site-auth/")) return null;
-        if (path.startsWith("/api/li/v1/admin/site-accounts")) return SiteAuthService.ROLE_ADMIN;
         if (path.startsWith("/api/li/v1/admin/medical-equipments")) return SiteAuthService.ROLE_ADMIN;
         if (path.startsWith("/api/li/v1/pharmacy-")) return SiteAuthService.ROLE_PHARMACIST;
         if (path.startsWith("/api/li/v1/exam-")) return SiteAuthService.ROLE_EXAM_DOCTOR;

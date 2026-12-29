@@ -2,6 +2,7 @@ package com.carelink.li.service;
 
 import com.carelink.li.common.BizException;
 import com.carelink.li.controller.ExamReportController;
+import com.carelink.li.config.InternalServiceAuth;
 import com.carelink.li.dto.ExamReport.*;
 import com.carelink.li.entity.ExamExecution;
 import com.carelink.li.entity.ExamQueue;
@@ -130,9 +131,9 @@ class ExamReportServiceTest {
     void separateListsAndRequireServiceAndScope() {
         String token = UUID.randomUUID().toString();
         var request = new org.springframework.mock.web.MockHttpServletRequest();
-        var api = new ExamReportController(service, new ExamReadGrant("", ""), token);
+        var api = new ExamReportController(service, new ExamReadGrant("", ""), new InternalServiceAuth(token));
         assertEquals(401,assertThrows(BizException.class, () -> api.one(null,request,"101")).code());
-        assertEquals(403,assertThrows(BizException.class, () -> api.one("Bearer "+token,request,"101")).code());
+        assertEquals(403,assertThrows(BizException.class, () -> api.one(token,request,"101")).code());
         when(mapper.list(11,88,"CHECK")).thenReturn(List.of(task));
         assertEquals(1,service.list(scope,11,"CHECK").size());
         assertTrue(service.list(scope,11,"INSPECTION").isEmpty());

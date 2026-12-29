@@ -2,6 +2,7 @@ package com.carelink.li.controller;
 
 import com.carelink.li.common.GlobalExceptionHandler;
 import com.carelink.li.common.TraceFilter;
+import com.carelink.li.config.InternalServiceAuth;
 import com.carelink.li.entity.*;
 import com.carelink.li.mapper.*;
 import com.carelink.li.service.ExamExecutionService;
@@ -46,9 +47,9 @@ class ExamExecutionControllerTest {
 
     @BeforeEach
     void setup() {
-        mvc = MockMvcBuilders.standaloneSetup(new ExamExecutionController(service, token))
+        mvc = MockMvcBuilders.standaloneSetup(new ExamExecutionController(service, new InternalServiceAuth(token)))
                 .setControllerAdvice(new GlobalExceptionHandler()).addFilters(new TraceFilter())
-                .defaultRequest(post("/").contentType("application/json").header("Authorization", "Bearer " + token)
+                .defaultRequest(post("/").contentType("application/json").header("X-Service-Token", token)
                         .header("Idempotency-Key", "test")).build();
         when(locks.lock(anyString(), anyString())).thenAnswer(invocation ->
                 new ExamTaskLockMapper.Guard(Long.parseLong(invocation.getArgument(1, String.class)),
@@ -90,7 +91,7 @@ class ExamExecutionControllerTest {
     void requireIdentityAndKey() throws Exception {
         for (String path : List.of(PATH, CANCEL)) {
             String json = path.equals(PATH) ? ORDER : STOP;
-            mvc.perform(post(path).header("Authorization", "Bearer wrong").content(json))
+            mvc.perform(post(path).header("X-Service-Token", "wrong").content(json))
                     .andExpect(status().isUnauthorized());
             for (String key : List.of(" ", "x".repeat(65))) {
                 mvc.perform(post(path).header("Idempotency-Key", key).content(json)).andExpect(status().isBadRequest());

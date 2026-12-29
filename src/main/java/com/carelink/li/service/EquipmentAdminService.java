@@ -2,20 +2,18 @@ package com.carelink.li.service;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.carelink.li.common.*;
+import com.carelink.li.config.InternalServiceAuth;
 import com.carelink.li.dto.EquipmentAdmin.*;
 import com.carelink.li.entity.MedicalEquipment;
 import com.carelink.li.mapper.EquipmentAdminMapper;
 import com.carelink.li.mapper.ExamLineMapper;
 import com.carelink.li.port.ExamWorkstationClient;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.*;
 import java.util.function.Supplier;
 
@@ -28,24 +26,22 @@ public class EquipmentAdminService {
     private final ExamWorkstationClient yu;
     private final IdempotencyService replay;
     private final TransactionTemplate tx;
-    private final String token;
+    private final InternalServiceAuth serviceAuth;
 
     public EquipmentAdminService(EquipmentAdminMapper equipment, ExamLineMapper line, ExamWorkstationClient yu,
-            IdempotencyService replay, PlatformTransactionManager manager,
-            @Value("${CARELINK_EQUIPMENT_READ_TOKEN:}") String token) {
+             IdempotencyService replay, PlatformTransactionManager manager,
+             InternalServiceAuth serviceAuth) {
         this.equipment = equipment;
         this.line = line;
         this.yu = yu;
         this.replay = replay;
-        this.token = token;
+        this.serviceAuth = serviceAuth;
         tx = new TransactionTemplate(manager);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
-    public void requireInternal(String auth) {
-        if (token.isBlank()) throw new BizException(ErrorCode.UNAVAILABLE, "未配置仪器只读凭据");
-        if (auth == null || !MessageDigest.isEqual(("Bearer " + token).getBytes(StandardCharsets.UTF_8),
-                auth.getBytes(StandardCharsets.UTF_8))) throw new BizException(ErrorCode.UNAUTHORIZED);
+    public void requireInternal(String serviceToken) {
+        serviceAuth.require(serviceToken);
     }
 
     public List<State> list(Filter f) {
@@ -108,13 +104,7 @@ public class EquipmentAdminService {
         if (doctor != null) {
             long dept = id(state(equipmentId).departmentId());
             yu.requireDepartment(auth,dept);
-            if (yu.usesLocalExamSession(auth)) {
-                if (line.staff(doctor) == null) {
-                    throw new BizException(ErrorCode.FORBIDDEN, "检查医生当前不在岗或资格无效");
-                }
-            } else {
-                yu.qualify(new ExamLineMapper.Staff(doctor,dept));
-            }
+            yu.qualify(new ExamLineMapper.Staff(doctor,dept));
         }
         return write(actor,key,"DOCTOR",Arrays.asList(equipmentId,doctor), () -> {
             var row = lock(equipmentId);

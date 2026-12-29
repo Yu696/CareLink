@@ -2,6 +2,7 @@ package com.carelink.li.controller;
 
 import com.carelink.li.common.GlobalExceptionHandler;
 import com.carelink.li.common.TraceFilter;
+import com.carelink.li.config.InternalServiceAuth;
 import com.carelink.li.entity.MedicalTechnology;
 import com.carelink.li.mapper.MedicalTechnologyMapper;
 import com.carelink.li.mapper.TechEquipmentRelMapper;
@@ -33,10 +34,10 @@ class MedicalTechnologyControllerTest {
 
     @BeforeEach
     void setup() {
-        mvc = MockMvcBuilders.standaloneSetup(new MedicalTechnologyController(service, token))
+        mvc = MockMvcBuilders.standaloneSetup(new MedicalTechnologyController(service, new InternalServiceAuth(token)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .addFilters(new TraceFilter())
-                .defaultRequest(get("/").header("Authorization", "Bearer " + token))
+                .defaultRequest(get("/").header("X-Service-Token", token))
                 .build();
     }
 
@@ -152,10 +153,11 @@ class MedicalTechnologyControllerTest {
 
     @Test
     void serviceIdentityIsRequired() throws Exception {
-        MockMvc client = MockMvcBuilders.standaloneSetup(new MedicalTechnologyController(service, token))
+        MockMvc client = MockMvcBuilders.standaloneSetup(
+                        new MedicalTechnologyController(service, new InternalServiceAuth(token)))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         client.perform(get(PATH)).andExpect(status().isUnauthorized());
-        client.perform(get(PATH + "/35").header("Authorization", "Bearer " + UUID.randomUUID()))
+        client.perform(get(PATH + "/35").header("X-Service-Token", UUID.randomUUID().toString()))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(catalog, relations);
     }

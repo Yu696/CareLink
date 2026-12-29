@@ -2,6 +2,7 @@ package com.carelink.li.service;
 
 import com.carelink.li.common.GlobalExceptionHandler;
 import com.carelink.li.common.TraceFilter;
+import com.carelink.li.config.InternalServiceAuth;
 import com.carelink.li.controller.ExamReportController;
 import com.carelink.li.dto.ExamReport.ReadScope;
 import com.carelink.li.entity.ExamExecution;
@@ -43,12 +44,12 @@ class ExamReadGrantTest {
                 Clock.fixed(Instant.ofEpochSecond(1700000100), ZoneOffset.UTC));
         var service = new ExamReportService(mapper, null, null, null, null, null,
                 mock(PlatformTransactionManager.class));
-        mvc = MockMvcBuilders.standaloneSetup(new ExamReportController(service, grants, "synthetic"))
+        mvc = MockMvcBuilders.standaloneSetup(new ExamReportController(service, grants, new InternalServiceAuth("synthetic")))
                 .setControllerAdvice(new GlobalExceptionHandler()).addFilters(new TraceFilter()).build();
     }
 
     private MockHttpServletRequestBuilder read(String path, String name) {
-        return get(path).header("Authorization", "Bearer synthetic").header(HEADER, samples.getProperty(name))
+        return get(path).header("X-Service-Token", "synthetic").header(HEADER, samples.getProperty(name))
                 .header("X-Request-Id", "exam-test-" + name);
     }
 
@@ -125,9 +126,9 @@ class ExamReadGrantTest {
                 samples.getProperty("scope").split("\\.")[2];
         for (String path : List.of(REPORTS, LABS, ONE)) {
             mvc.perform(get(path).header(HEADER,valid)).andExpect(status().isUnauthorized());
-            mvc.perform(get(path).header("Authorization","Bearer synthetic")
+            mvc.perform(get(path).header("X-Service-Token", "synthetic")
                     .requestAttr("examReadScope",new ReadScope(11,88))).andExpect(status().isForbidden());
-            mvc.perform(get(path).header("Authorization","Bearer synthetic").header(HEADER,bad))
+            mvc.perform(get(path).header("X-Service-Token", "synthetic").header(HEADER,bad))
                     .andExpect(status().isForbidden());
             mvc.perform(read(path,"valid").header(HEADER,valid)).andExpect(status().isForbidden());
         }
