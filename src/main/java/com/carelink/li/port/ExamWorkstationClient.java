@@ -104,17 +104,27 @@ public class ExamWorkstationClient {
     }
 
     public Instant checkIn(long request, long registration) {
+        return signedAt(request, registration).orElseThrow(() ->
+                new BizException(ErrorCode.CONFLICT, "分项尚未签到"));
+    }
+
+    /** 只有沈组明确返回未签到才显示未签到，网络错误、归属不符等不能视为未签到。 */
+    public Optional<Instant> signedAt(long request, long registration) {
         if (!shenConfigured) throw unavailable();
         var data = getInternal(shen + "/internal/shen/v1/exam-requests/" + request + "/check-in",
                 shenServiceToken);
         if (identifier(data, "examRequestId") != request || identifier(data, "registrationId") != registration
-                || !"CHECKED_IN".equals(data.path("checkInStatus").textValue())
-                || !"CHECKED_IN".equals(data.path("examState").textValue())
                 || !"PAID".equals(data.path("payStatus").textValue())) {
+            throw new BizException(ErrorCode.CONFLICT, "分项或缴费信息不匹配");
+        }
+        if ("NOT_CHECKED_IN".equals(data.path("checkInStatus").textValue())
+                && "PAID".equals(data.path("examState").textValue())) return Optional.empty();
+        if (!"CHECKED_IN".equals(data.path("checkInStatus").textValue())
+                || !"CHECKED_IN".equals(data.path("examState").textValue())) {
             throw new BizException(ErrorCode.CONFLICT, "分项未签到、未支付或状态不允许排队");
         }
         try {
-            return OffsetDateTime.parse(data.path("checkedInAt").asText("")).toInstant();
+            return Optional.of(OffsetDateTime.parse(data.path("checkedInAt").asText("")).toInstant());
         } catch (DateTimeParseException e) {
             throw unavailable();
         }

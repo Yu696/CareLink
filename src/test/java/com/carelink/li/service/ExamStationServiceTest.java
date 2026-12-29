@@ -39,6 +39,8 @@ class ExamStationServiceTest {
         when(line.lockDepartment(20)).thenReturn(35L);
         when(line.department(701)).thenReturn(20L);
         var task = new ExamExecution();
+        task.setPatientId(88L);
+        entry.setPatientId(88L);
         task.setExamRequestId(701L);
         task.setMedicalTechnologyId(35L);
         task.setEquipmentId(11L);
@@ -65,6 +67,13 @@ class ExamStationServiceTest {
         entry.setQueueState("SERVING");
         assertThrows(BizException.class, () -> service.respond("auth","k2","701",skip));
         verify(station,times(1)).respond(701,31,skip);
+    }
+
+    @Test
+    void refusesRecallWhenPatientIsBusyElsewhere() {
+        when(line.busyElsewhere(88,701)).thenReturn(1);
+        assertThrows(BizException.class, () -> service.respond("auth","k","701",false));
+        verify(station,never()).respond(anyLong(),anyLong(),anyBoolean());
     }
 
     @Test

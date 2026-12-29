@@ -47,8 +47,14 @@ public class ExamWorkflowGuard {
                                      Supplier<ExamAssignResponse> delegate) {
         if (input == null) throw new BizException(ErrorCode.INVALID);
         long request = id(input.examRequestId());
-        var staff = queue.operator(auth, key);
-        if (line.lockDepartment(staff.departmentId()) == null || !staff.equals(line.lockStaff(staff.doctorId())))
+        var staff = ExamDispatchScope.resolve(request, () -> queue.operator(auth, key));
+        // 单项 LI-WS-02 也允许具备 ALL 权限的在岗医生分诊。只在分配入口扩展范围。
+        if (staff instanceof ExamLineMapper.Staff doctor && Long.valueOf(doctor.doctorId()).equals(line.allScope(doctor.doctorId()))) {
+            Long department = line.department(request);
+            if (department == null) throw new BizException(ErrorCode.NOT_FOUND);
+            staff = new ExamLineMapper.TriageOperator(request, department, doctor.doctorId());
+        }
+        if (line.lockDepartment(staff.departmentId()) == null || !staff.authorized(line))
             throw new BizException(ErrorCode.FORBIDDEN);
         var task = queue.locked(request,staff);
         var q = locks.queue(request);
@@ -92,6 +98,8 @@ public class ExamWorkflowGuard {
     }
 
     public void requireOrder(HttpServletRequest request,String order) {
+        // 仅受控的站内整单提交可以调用生成服务。外部读取仍走原服务身份和患者授权。
+        if (ExamDeskService.submitting(request, id(order))) return;
         serviceAuth.require(request);
         if (!(request.getAttribute("examReadScope") instanceof ReadScope scope))
             throw new BizException(ErrorCode.FORBIDDEN);

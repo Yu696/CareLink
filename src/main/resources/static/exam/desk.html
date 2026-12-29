@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>统一分诊台 · CareLink</title>
+<link rel="stylesheet" href="/li/assets/reference.css">
+<link rel="stylesheet" href="/li/assets/ui.css">
+<link rel="stylesheet" href="triage.css">
+</head>
+<body class="desk" data-page="exam">
+<div class="layout">
+<aside class="rail">
+<div class="brand"><span>✚</span> CareLink</div>
+<p>检查检验 · 分诊医生</p>
+<nav aria-label="工作台"><a href="#triage" id="triageTab">统一分诊台</a><a href="#progress" id="progressTab">检查进度与结果提交</a></nav>
+<footer><b id="doctor"></b><button type="button" id="exit">退出登录</button></footer>
+</aside>
+<main class="workspace">
+<div class="portal-page-header"><div>
+<h1 class="portal-page-title" id="title">统一分诊台</h1>
+<p class="portal-page-desc" id="scope">正在核验医生身份…</p>
+</div><a id="back" href="/exam/index.html?department=1" class="h-btn h-btn--outline">本科室工作台</a></div>
+<section id="board" hidden>
+<div class="stats" aria-label="分诊概况">
+<div>今日签到 <b id="today">—</b></div><div>待分诊及处理中 <b id="waiting">—</b></div>
+<div>已分诊未提交 <b id="assigned">—</b></div><div>今日签到且已提交 <b id="submitted">—</b></div>
+</div>
+<form id="search">
+<label>患者 ID <input id="patient" type="text" inputmode="numeric" pattern="[1-9][0-9]{0,18}" maxlength="19" placeholder="全部患者" autocomplete="off"></label>
+<label>缴费单号 <input id="pay" maxlength="32" placeholder="全部缴费单" autocomplete="off"></label>
+<select id="submission" aria-label="提交状态" hidden>
+<option value="">全部提交状态</option><option value="NOT_SUBMITTED">未提交</option>
+<option value="SUBMITTING">提交中</option><option value="FAILED">生成失败</option><option value="SUBMITTED">已提交</option>
+</select>
+<button class="h-btn h-btn--primary">查询</button>
+<button class="h-btn h-btn--outline" id="reset" type="button">重置</button>
+<button class="h-btn h-btn--outline" id="refresh" type="button">刷新</button>
+<small id="stamp"></small>
+</form>
+<p id="hint"></p>
+<div id="receipt" role="status" hidden></div>
+<div class="scroll"><table><thead><tr><th>分诊号 / 患者</th><th>缴费单 / 总单</th><th>检查进度</th><th>分项状态</th><th>操作</th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+<div id="paging"><button id="prev" class="h-btn h-btn--outline">上一页</button><span id="page"></span><button id="next" class="h-btn h-btn--outline">下一页</button></div>
+</section>
+<p id="error" role="alert"></p>
+</main></div>
+<script type="module" src="triage.js"></script>
+</body></html>

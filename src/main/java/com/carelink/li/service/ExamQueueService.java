@@ -9,6 +9,7 @@ import com.carelink.li.entity.ExamQueue;
 import com.carelink.li.mapper.*;
 import com.carelink.li.mapper.ExamLineMapper.Device;
 import com.carelink.li.mapper.ExamLineMapper.Staff;
+import com.carelink.li.mapper.ExamLineMapper.Operator;
 import com.carelink.li.port.ExamWorkstationClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -46,7 +47,7 @@ public class ExamQueueService {
     public Ticket enqueue(String auth, String key, Enqueue body) {
         long request = id(body.examRequestId());
         long registration = id(body.registrationId());
-        var staff = operator(auth, key);
+        var staff = ExamDispatchScope.resolve(request, () -> operator(auth, key));
         var initial = read(request, staff);
         if (registration != initial.getRegistrationId()) throw new BizException(ErrorCode.FORBIDDEN);
         // 换键重试时不可因沈组已转 ASSIGNED 而重新排号。
@@ -87,7 +88,7 @@ public class ExamQueueService {
                 throw conflict("仪器未空闲或已有叫号任务");
             }
             var request = line.next(equipment);
-            if (request == null) throw conflict("该仪器暂无候检患者");
+            if (request == null) throw conflict("暂无可叫号患者，已在其他仪器叫号或检查的患者保留原队列");
             var task = locked(request, staff);
             var q = waiting(task);
             if (!"ASSIGNED".equals(task.getExamState()) || !Long.valueOf(equipment).equals(q.getEquipmentId())) {
@@ -117,26 +118,28 @@ public class ExamQueueService {
         return staff;
     }
 
-    Ticket write(Staff staff, String action, String key, Object body, Supplier<Ticket> work) {
+    Ticket write(Operator staff, String action, String key, Object body, Supplier<Ticket> work) {
         return tx.execute(status -> {
             // 同科室短事务串行，外部 HTTP 在事务外完成。撤销与工作站均先锁执行行再锁队列。
-            if ("LI-WS-01".equals(action) && line.lockNumberSource() == null) throw conflict("无检查项目");
+            // 叫号同样先锁公共目录行，再查候选，避免不同科室同时选中同一患者。
+            // 仅保护本地短事务，不在此锁内进行远程分诊。
+            if (("LI-WS-01".equals(action) || "LI-WS-03".equals(action)) && line.lockNumberSource() == null) throw conflict("无检查项目");
             if (line.lockDepartment(staff.departmentId()) == null) throw conflict("科室无检查项目");
-            if (!staff.equals(line.lockStaff(staff.doctorId()))) throw new BizException(ErrorCode.FORBIDDEN);
-            return replay.execute("EXAM:" + staff.doctorId(), action, key, body, Ticket.class, work);
+            if (!staff.authorized(line)) throw new BizException(ErrorCode.FORBIDDEN);
+            return replay.execute(staff.caller(), action, key, body, Ticket.class, work);
         });
     }
 
-    ExamExecution read(long request, Staff staff) {
+    ExamExecution read(long request, Operator staff) {
         return verify(request, staff, executions.selectOne(Wrappers.<ExamExecution>lambdaQuery()
                 .eq(ExamExecution::getExamRequestId, request)));
     }
 
-    ExamExecution locked(long request, Staff staff) {
+    ExamExecution locked(long request, Operator staff) {
         return verify(request, staff, locks.execution(request));
     }
 
-    private ExamExecution verify(long request, Staff staff, ExamExecution task) {
+    private ExamExecution verify(long request, Operator staff, ExamExecution task) {
         if (task == null) throw new BizException(ErrorCode.NOT_FOUND);
         if (!Objects.equals(line.department(request), staff.departmentId())) throw new BizException(ErrorCode.FORBIDDEN);
         if (!"PAID".equals(task.getPayStatus()) || !Boolean.FALSE.equals(task.getCancelled())

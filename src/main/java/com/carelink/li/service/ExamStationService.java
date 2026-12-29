@@ -6,6 +6,7 @@ import com.carelink.li.dto.ExamLine.*;
 import com.carelink.li.dto.ExamAssignRequest;
 import com.carelink.li.mapper.*;
 import com.carelink.li.mapper.ExamLineMapper.Staff;
+import com.carelink.li.mapper.ExamLineMapper.Operator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -63,8 +64,8 @@ public class ExamStationService {
     }
 
     public Outcome arrival(String auth, String key, Enqueue body) {
-        var staff = queue.operator(auth, key);
         long request = id(body.examRequestId());
+        var staff = ExamDispatchScope.resolve(request, () -> queue.operator(auth, key));
         queue.enqueue(auth, key, body);
         var task = queue.read(request, staff);
         String version = line.revision(body.examRequestId());
@@ -72,7 +73,7 @@ public class ExamStationService {
         if (task.getEquipmentId() == null && line.candidates(task.getMedicalTechnologyId()).isEmpty()) {
             return hold(request, staff, null);
         }
-        var ticket = assignment.assign(replay.hash(List.of("arrival", staff.doctorId(), key)), new ExamAssignRequest(body.examRequestId()));
+        var ticket = assignment.assign(replay.hash(List.of("arrival", staff.identity(), key)), new ExamAssignRequest(body.examRequestId()));
         return new Outcome(body.examRequestId(), task.getExamOrderId().toString(), "ASSIGNED", null, ticket.equipmentId());
     }
 
@@ -92,6 +93,8 @@ public class ExamStationService {
                     || !line.lockCandidates(task.getMedicalTechnologyId()).contains(device)
                     || line.acknowledged(ExamLineMapper.syncKey(request, line.revision(requestId))) == 0)
                 throw conflict("设备不可用或分配尚未确认");
+            if (!skip && line.busyElsewhere(task.getPatientId(), request) != 0)
+                throw conflict("该患者在其他仪器叫号或检查中");
             changed(station.respond(request, staff.doctorId(), skip));
             return new Ticket(requestId, q.getQueueNumber(), skip ? "WAITING" : "CALLING",
                     q.getEquipmentId().toString(), task.getAssignReason());
@@ -153,7 +156,7 @@ public class ExamStationService {
     }
 
     // 李组只能提出撤销需求。由沈组核验完整总单并调用 LI-EXAM-05，不能在此宣称退款。
-    private Outcome hold(long request, Staff staff, Long old) {
+    private Outcome hold(long request, Operator staff, Long old) {
         return tx.execute(status -> {
             lockDepartment(staff);
             var task = queue.locked(request, staff);
@@ -180,8 +183,8 @@ public class ExamStationService {
             throw conflict("任务已变化，请刷新");
     }
 
-    private void lockDepartment(Staff staff) {
-        if (line.lockDepartment(staff.departmentId()) == null || !staff.equals(line.lockStaff(staff.doctorId())))
+    private void lockDepartment(Operator staff) {
+        if (line.lockDepartment(staff.departmentId()) == null || !staff.authorized(line))
             throw new BizException(ErrorCode.FORBIDDEN);
     }
 

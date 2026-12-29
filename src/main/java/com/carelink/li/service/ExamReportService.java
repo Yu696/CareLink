@@ -71,6 +71,8 @@ public class ExamReportService {
                         || !line.lockCandidates(task.getMedicalTechnologyId()).contains(device)) {
                     throw conflict("仪器已不可用或值守人员变更");
                 }
+                if (line.busyElsewhere(task.getPatientId(), request) != 0)
+                    throw conflict("该患者在其他仪器叫号或检查中");
                 changed(reports.start(request, staff.doctorId()));
                 changed(reports.serve(request));
                 changed(reports.occupy(device.equipmentId()));

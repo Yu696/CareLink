@@ -7,7 +7,30 @@ import java.util.List;
 @Mapper
 public interface ExamLineMapper {
     record Device(long equipmentId, long doctorId, long departmentId, String state, String location) {}
-    record Staff(long doctorId, long departmentId) {}
+    sealed interface Operator permits Staff, TriageOperator {
+        long departmentId();
+        Object identity();
+        String caller();
+        default boolean authorized(ExamLineMapper line) {
+            return this instanceof Staff s ? s.equals(line.lockStaff(s.doctorId())) :
+                    this instanceof TriageOperator t && Long.valueOf(t.doctorId()).equals(line.lockAllScope(t.doctorId()));
+        }
+    }
+    record Staff(long doctorId, long departmentId) implements Operator {
+        public Long identity() { return doctorId; }
+        public String caller() { return "EXAM:" + doctorId; }
+    }
+    record TriageOperator(long item, long departmentId, long doctorId) implements Operator {
+        public String caller() { return "TRIAGE:" + doctorId; }
+        public String identity() { return caller(); }
+    }
+
+    String ALL_SCOPE = "SELECT doctor_id FROM exam_doctor WHERE doctor_id=#{id} AND on_duty=1 AND triage_scope='ALL'";
+    @Select(ALL_SCOPE)
+    Long allScope(long id);
+
+    @Select(ALL_SCOPE + " FOR SHARE")
+    Long lockAllScope(long id);
 
     @Select("SELECT doctor_id, department_id FROM exam_doctor WHERE doctor_id=#{id} AND on_duty=1")
     Staff staff(long id);
@@ -62,8 +85,18 @@ public interface ExamLineMapper {
     int occupied(long id);
 
     @Select("SELECT exam_request_id FROM exam_queue q WHERE equipment_id=#{id} AND queue_state='WAITING' AND "
-            + ACTIVE + " ORDER BY COALESCE(call_time,check_in_time),queue_number,id LIMIT 1")
+            + ACTIVE + """
+             AND NOT EXISTS (SELECT 1 FROM exam_queue busy WHERE busy.patient_id=q.patient_id
+                 AND busy.queue_state IN ('CALLING','SERVING'))
+             ORDER BY COALESCE(call_time,check_in_time),queue_number,id LIMIT 1
+            """)
     Long next(long id);
+
+    @Select("""
+            SELECT COUNT(*) FROM exam_queue WHERE patient_id=#{patient}
+              AND exam_request_id != #{request} AND queue_state IN ('CALLING','SERVING')
+            """)
+    int busyElsewhere(@Param("patient") long patient, @Param("request") long request);
 
     // 以稳定的现有目录行作为事务互斥点，不改目录数据。
     @Select("SELECT id FROM medical_technology ORDER BY id LIMIT 1 FOR UPDATE")
