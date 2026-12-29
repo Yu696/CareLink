@@ -82,7 +82,10 @@
         }
         var init = {method: options.method || 'GET', headers: headers, cache: 'no-store'};
         if (window.AbortSignal && AbortSignal.timeout) init.signal = AbortSignal.timeout(105000);
-        if (options.body !== undefined) {
+        if (options.formData) {
+            // 浏览器自动设置 multipart/form-data 的 boundary，不能手写 Content-Type。
+            init.body = options.formData;
+        } else if (options.body !== undefined) {
             headers['Content-Type'] = 'application/json';
             init.body = JSON.stringify(options.body);
         }

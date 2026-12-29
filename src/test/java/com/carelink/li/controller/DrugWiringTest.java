@@ -3,7 +3,10 @@ package com.carelink.li.controller;
 import com.carelink.li.common.TraceFilter;
 import com.carelink.li.mapper.DrugInfoMapper;
 import com.carelink.li.mapper.DrugInteractionMapper;
+import com.carelink.li.mapper.DrugStockInMapper;
 import com.carelink.li.service.DrugService;
+import com.carelink.li.service.DrugImportService;
+import com.carelink.li.service.DrugStockInService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,7 +27,10 @@ class DrugWiringTest {
     void mappersServiceControllerAndFilterAreRegistered() {
         assertThat(context.getBean(DrugInfoMapper.class)).isNotNull();
         assertThat(context.getBean(DrugInteractionMapper.class)).isNotNull();
+        assertThat(context.getBean(DrugStockInMapper.class)).isNotNull();
         assertThat(context.getBean(DrugService.class)).isNotNull();
+        assertThat(context.getBean(DrugImportService.class)).isNotNull();
+        assertThat(context.getBean(DrugStockInService.class)).isNotNull();
         assertThat(context.getBean(DrugController.class)).isNotNull();
         assertThat(context.getBean(TraceFilter.class)).isNotNull();
         assertThat(context.getBeansOfType(org.apache.ibatis.session.SqlSessionFactory.class)).isNotEmpty();

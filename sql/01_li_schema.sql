@@ -27,6 +27,7 @@ DROP TABLE IF EXISTS exam_execution;
 DROP TABLE IF EXISTS tech_equipment_rel;
 DROP TABLE IF EXISTS medical_equipment;
 DROP TABLE IF EXISTS medical_technology;
+DROP TABLE IF EXISTS drug_stock_in;
 DROP TABLE IF EXISTS drug_info;
 DROP TABLE IF EXISTS pharmacist;
 DROP TABLE IF EXISTS exam_doctor;
@@ -139,6 +140,27 @@ CREATE TABLE drug_info (
   KEY idx_drug_info_name (drug_name),
   KEY idx_drug_info_substitute (substitute_group)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='药品与库存';
+
+-- 药房单药补货流水，供补货记录查询与库存追溯
+CREATE TABLE drug_stock_in (
+  id                  BIGINT         NOT NULL COMMENT '主键，服务端 ASSIGN_ID 生成',
+  drug_id             BIGINT         NOT NULL COMMENT '药品',
+  drug_code           VARCHAR(64)    NOT NULL COMMENT '补货时药品编码快照',
+  drug_name           VARCHAR(128)   NOT NULL COMMENT '补货时药品名称快照',
+  quantity            DECIMAL(12,3)  NOT NULL COMMENT '本次补货数量',
+  stock_before        DECIMAL(12,3)  NOT NULL COMMENT '补货前库存',
+  stock_after         DECIMAL(12,3)  NOT NULL COMMENT '补货后库存',
+  batch_no            VARCHAR(64)    NULL COMMENT '批号',
+  expiry_date         DATE           NULL COMMENT '有效期至',
+  remark              VARCHAR(255)   NULL COMMENT '补货备注',
+  operator_doctor_id  BIGINT         NOT NULL COMMENT '操作药师 doctorId（余组）',
+  operator_name       VARCHAR(128)   NOT NULL COMMENT '操作药师姓名快照',
+  created_at          DATETIME(3)    NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  KEY idx_drug_stock_in_drug_time (drug_id, created_at),
+  KEY idx_drug_stock_in_time (created_at),
+  CONSTRAINT fk_drug_stock_in_drug FOREIGN KEY (drug_id) REFERENCES drug_info (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='药房单药补货流水';
 
 -- 药品相互作用，支撑 LI-DRUG-04
 CREATE TABLE drug_interaction (

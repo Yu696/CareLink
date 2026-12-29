@@ -12,6 +12,8 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -55,6 +57,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     ResponseEntity<Result<Void>> mediaType() {
         return respond(ErrorCode.UNSUPPORTED_MEDIA_TYPE);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<Result<Void>> uploadTooLarge() {
+        return respond(ErrorCode.INVALID, "Excel 文件不能超过 5MB");
+    }
+
+    @ExceptionHandler(MultipartException.class)
+    ResponseEntity<Result<Void>> multipartInvalid() {
+        return respond(ErrorCode.INVALID, "上传请求无效，请重新选择 Excel 文件");
     }
 
     @ExceptionHandler(DataAccessException.class)

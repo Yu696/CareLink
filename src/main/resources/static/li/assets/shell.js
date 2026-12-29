@@ -22,12 +22,12 @@
         equipment: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h1M13 11h2M9 15h1M13 15h2M9 19h6"/></svg>'
     };
     var pharmacyNav = [
-        {key: 'pharmacy', href: '/pharmacy/index.html?v=20261229a', label: '发药工作站', icon: icons.pharmacy, role: 'PHARMACIST'},
-        {key: 'drugs', href: '/pharmacy/drugs.html?v=20261229a', label: '药品与库存', icon: icons.drugs, role: 'PHARMACIST'}
+        {key: 'pharmacy', href: '/pharmacy/index.html?v=20261229c', label: '发药工作站', icon: icons.pharmacy, role: 'PHARMACIST'},
+        {key: 'drugs', href: '/pharmacy/drugs.html?v=20261229c', label: '药品与库存', icon: icons.drugs, role: 'PHARMACIST'}
     ];
     var examNav = [
-        {key: 'exam', href: '/exam/index.html?v=20261229a', label: '检查检验工作站', icon: icons.exam, role: 'EXAM_DOCTOR'},
-        {key: 'equipment', href: '/equipment/index.html?v=20261229a', label: '仪器管理', icon: icons.equipment, role: 'ADMIN'}
+        {key: 'exam', href: '/exam/index.html?v=20261229c', label: '检查检验工作站', icon: icons.exam, role: 'EXAM_DOCTOR'},
+        {key: 'equipment', href: '/equipment/index.html?v=20261229c', label: '仪器管理', icon: icons.equipment, role: 'ADMIN'}
     ];
     var nav = site === 'pharmacy' ? pharmacyNav : examNav;
     var promos = {

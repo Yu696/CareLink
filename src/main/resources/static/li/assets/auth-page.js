@@ -4,10 +4,10 @@
     var site = document.body.getAttribute('data-auth-site');
     if (site !== 'PHARMACY' && site !== 'EXAM') return;
     var config = site === 'PHARMACY' ? {
-        workbench: '/pharmacy/index.html?v=20261229b'
+        workbench: '/pharmacy/index.html?v=20261229c'
     } : {
-        workbench: '/exam/index.html?v=20261229b',
-        equipment: '/equipment/index.html?v=20261229b'
+        workbench: '/exam/index.html?v=20261229c',
+        equipment: '/equipment/index.html?v=20261229c'
     };
     var loginUrl = 'http://101.132.170.185/login';
 

@@ -54,7 +54,8 @@ class DrugControllerTest {
     private DrugService drugService;
 
     private static final DrugView AMOXICILLIN = new DrugView("5", "阿莫西林胶囊", "0.25g*24粒",
-            new BigDecimal("18.50"), new BigDecimal("120.000"), "PENICILLIN");
+            new BigDecimal("18.50"), new BigDecimal("120.000"), "PENICILLIN", "DRUG-AMX", "盒",
+            "示例制药", new BigDecimal("20.000"), "青霉素过敏者禁用", true);
 
     @Test
     void listReturnsUnifiedEnvelopeAndEchoesRequestId() throws Exception {

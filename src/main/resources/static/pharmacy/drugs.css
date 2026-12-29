@@ -2,7 +2,23 @@
 .li-drug-search { width: 240px; max-width: 100%; }
 .li-actions--compact { margin-top: 0; justify-content: flex-end; }
 .li-actions--compact .h-btn { flex-shrink: 0; }
-.li-drug-table { min-width: 760px; }
+.li-drug-table { min-width: 820px; }
+.li-drug-table .li-row-actions { white-space: nowrap; }
+.li-drug-table .li-row-actions .li-row-action + .li-row-action { margin-left: 4px; }
+.li-stock-value { font-weight: 600; }
+.li-stock-threshold { margin-top: 2px; color: #909399; font-size: 11.5px; }
+.li-stock-cell-tag { margin-top: 5px; }
+.li-required { color: #c45656; }
+.li-stock-in-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; padding: 12px 14px; border: 1px solid #dbe7ee; border-radius: 10px; background: #f7fbfd; }
+.li-stock-in-summary .li-cell-main { font-size: 15px; }
+.li-stock-in-summary-nums { display: flex; flex-wrap: wrap; gap: 8px; color: #5f6b73; font-size: 12.5px; }
+.li-stock-in-preview { padding: 10px 13px; border: 1px solid #cfe4e1; border-radius: 9px; background: #f1f8f7; color: #154c5c; font-weight: 600; }
+.li-stock-in-preview.is-warning { border-color: #f0d39c; background: #fff8ef; color: #9a5b13; }
+.li-stock-in-records-table { min-width: 980px; }
+.li-stock-in-records-table td { vertical-align: top; }
+.li-stock-in-records-table .li-cell-sub { margin-top: 3px; }
+.li-records-dialog { width: min(1040px, calc(100vw - 32px)) !important; }
+.li-records-dialog .li-card-title-row { align-items: center; margin-bottom: 2px; }
 .li-stock-items { display: flex; flex-direction: column; gap: 10px; }
 .li-stock-item { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 11px 13px; border: 1px solid #e8eef3; border-radius: 9px; background: #fafcfd; }
 .li-stock-item > div:first-child { min-width: 0; }
@@ -11,9 +27,27 @@
 .li-result-table .li-table { min-width: 520px; }
 .li-dialog-body .li-muted { margin: 0; line-height: 1.7; }
 .li-card-section .li-section-title { margin-top: 0; }
+.li-import-note { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; margin-bottom: 14px; border: 1px solid #cfe4e1; border-radius: 10px; background: #f1f8f7; }
+.li-import-note p { margin: 4px 0 0; color: #5f6b73; font-size: 13px; line-height: 1.6; }
+.li-import-note .h-btn { flex: 0 0 auto; text-decoration: none; }
+.li-import-drop { padding: 20px 16px; border: 1.5px dashed #9cc7c2; border-radius: 12px; background: #fbfefe; text-align: center; transition: border-color .15s ease, background-color .15s ease; }
+.li-import-drop p { margin: 0 0 8px; color: #4f5d63; font-size: 13px; }
+.li-import-drop.is-dragover { border-color: #0f6b78; background: #eaf5f4; }
+.li-import-drop .li-import-file { margin: 10px 0 0; color: #154c5c; font-weight: 600; overflow-wrap: anywhere; }
+.li-import-errors { margin-top: 14px; padding: 12px 14px; border: 1px solid #f0c9a6; border-radius: 10px; background: #fff8ef; }
+.li-import-errors-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: #9a5b13; }
+.li-import-error-table { min-width: 520px; margin-top: 0; }
+.li-import-error-table th:nth-child(1) { width: 88px; }
+.li-import-error-table th:nth-child(2) { width: 112px; }
+.li-import-error-table td:first-child { text-align: center; color: #5f6b73; }
 @media (max-width: 760px) {
     .li-drug-search { width: 100%; flex: 1 1 160px; }
     .li-actions--compact { justify-content: flex-start; flex-basis: 100%; width: 100%; }
     .li-stock-item { align-items: flex-start; flex-direction: column; gap: 8px; }
     .li-stock-qty { width: 100%; flex-basis: auto; }
+    .li-import-note { align-items: flex-start; flex-direction: column; }
+    .li-import-note .h-btn { width: 100%; }
+    .li-import-errors-head { align-items: flex-start; flex-direction: column; gap: 4px; }
+    .li-stock-in-summary { align-items: flex-start; flex-direction: column; }
+    .li-records-dialog .li-card-title-row { align-items: flex-start; flex-direction: column; }
 }

@@ -75,6 +75,52 @@ public class IdempotencyService {
         return result;
     }
 
+    /**
+     * 在调用方事务内先占用幂等键，再执行动作。
+     * <p>与 {@link #execute} 不同，首次调用会先插入 response_body 为空的幂等记录，再执行业务并补齐结果；
+     * 这样并发相同键的第二个请求会阻塞在唯一键上，不会先执行一次业务动作。必须先插入再执行业务，
+     * 因此本方法必须在同一个数据库事务中调用：业务失败时幂等占位和业务写入一起回滚，调用方可用原键重试。</p>
+     * <p>重复键使用当前读（FOR UPDATE）复核，避免 REPEATABLE READ 快照看不到刚提交的记录。</p>
+     */
+    public <T> T executeClaimed(String caller, String action, String idempotencyKey, Object requestPayload,
+                                Class<T> responseType, Supplier<T> work) {
+        validateKey(idempotencyKey);
+        String requestHash = hash(requestPayload);
+        IdempotencyRecord existing = find(caller, action, idempotencyKey);
+        if (existing != null) {
+            return replay(existing, requestHash, responseType);
+        }
+
+        IdempotencyRecord claim = new IdempotencyRecord();
+        claim.setCaller(caller);
+        claim.setAction(action);
+        claim.setIdempotencyKey(idempotencyKey);
+        claim.setRequestHash(requestHash);
+        claim.setCreatedAt(Instant.now());
+        try {
+            recordMapper.insert(claim);
+        } catch (DuplicateKeyException e) {
+            IdempotencyRecord concurrent = recordMapper.selectOne(Wrappers.<IdempotencyRecord>query()
+                    .eq("caller", caller)
+                    .eq("action", action)
+                    .eq("idempotency_key", idempotencyKey)
+                    .last("FOR UPDATE"));
+            if (concurrent != null) {
+                return replay(concurrent, requestHash, responseType);
+            }
+            throw new BizException(ErrorCode.CONFLICT, "幂等键并发冲突，请复用相同请求重试");
+        }
+
+        T result = work.get();
+        IdempotencyRecord completed = new IdempotencyRecord();
+        completed.setId(claim.getId());
+        completed.setResponseBody(write(result));
+        if (recordMapper.updateById(completed) != 1) {
+            throw new BizException(ErrorCode.INTERNAL, "幂等结果保存失败，请重试");
+        }
+        return result;
+    }
+
     /** 请求指纹：对载荷 JSON 做 SHA-256，输出 64 位小写十六进制。 */
     public String hash(Object payload) {
         try {

@@ -156,6 +156,94 @@ class IdempotencyServiceTest {
     }
 
     @Test
+    void claimedFirstCallInsertsPendingRecordBeforeWorkAndThenCompletesIt() {
+        SampleResult expected = new SampleResult("首次", 1, Instant.parse("2026-12-21T08:30:00Z"));
+        AtomicInteger calls = new AtomicInteger();
+        when(recordMapper.insert(any(IdempotencyRecord.class))).thenAnswer(invocation -> {
+            IdempotencyRecord claim = invocation.getArgument(0);
+            assertThat(claim.getResponseBody()).isNull();
+            claim.setId(700L);
+            return 1;
+        });
+        when(recordMapper.updateById(any(IdempotencyRecord.class))).thenReturn(1);
+
+        SampleResult result = service.executeClaimed("caller-A", "LI-WS-99", "key-1",
+                new SampleRequest("body"), SampleResult.class, () -> {
+                    calls.incrementAndGet();
+                    return expected;
+                });
+
+        assertThat(result).isEqualTo(expected);
+        assertThat(calls.get()).isEqualTo(1);
+        ArgumentCaptor<IdempotencyRecord> inserted = ArgumentCaptor.forClass(IdempotencyRecord.class);
+        verify(recordMapper).insert(inserted.capture());
+        assertThat(inserted.getValue().getResponseBody()).isNull();
+        ArgumentCaptor<IdempotencyRecord> completed = ArgumentCaptor.forClass(IdempotencyRecord.class);
+        verify(recordMapper).updateById(completed.capture());
+        assertThat(completed.getValue().getId()).isEqualTo(700L);
+        assertThat(completed.getValue().getResponseBody()).contains("首次").contains("2026-12-21T08:30:00Z");
+    }
+
+    @Test
+    void claimedReplayDoesNotInsertOrRunWork() {
+        SampleResult expected = new SampleResult("首次", 1, Instant.parse("2026-12-21T08:30:00Z"));
+        IdempotencyRecord stored = stored("caller-A", "LI-WS-99", "key-1",
+                service.hash(new SampleRequest("body")), expected);
+        when(recordMapper.selectOne(any())).thenReturn(stored);
+        AtomicInteger calls = new AtomicInteger();
+
+        SampleResult replay = service.executeClaimed("caller-A", "LI-WS-99", "key-1",
+                new SampleRequest("body"), SampleResult.class, () -> {
+                    calls.incrementAndGet();
+                    return new SampleResult("不该执行", 99, Instant.now());
+                });
+
+        assertThat(replay).isEqualTo(expected);
+        assertThat(calls.get()).isZero();
+        verify(recordMapper, never()).insert(any(IdempotencyRecord.class));
+        verify(recordMapper, never()).updateById(any(IdempotencyRecord.class));
+    }
+
+    @Test
+    void claimedConcurrentDuplicateReplaysWithoutRunningWork() {
+        SampleResult expected = new SampleResult("首次", 1, Instant.parse("2026-12-21T08:30:00Z"));
+        IdempotencyRecord stored = stored("caller-A", "LI-WS-99", "key-1",
+                service.hash(new SampleRequest("body")), expected);
+        when(recordMapper.selectOne(any())).thenReturn(null, stored);
+        when(recordMapper.insert(any(IdempotencyRecord.class)))
+                .thenThrow(new DuplicateKeyException("duplicate"));
+        AtomicInteger calls = new AtomicInteger();
+
+        SampleResult result = service.executeClaimed("caller-A", "LI-WS-99", "key-1",
+                new SampleRequest("body"), SampleResult.class, () -> {
+                    calls.incrementAndGet();
+                    return new SampleResult("不该执行", 99, Instant.now());
+                });
+
+        assertThat(result).isEqualTo(expected);
+        assertThat(calls.get()).isZero();
+        verify(recordMapper, times(2)).selectOne(any());
+        verify(recordMapper, times(1)).insert(any(IdempotencyRecord.class));
+        verify(recordMapper, never()).updateById(any(IdempotencyRecord.class));
+    }
+
+    @Test
+    void claimedWorkFailureDoesNotCompleteClaim() {
+        when(recordMapper.insert(any(IdempotencyRecord.class))).thenAnswer(invocation -> {
+            IdempotencyRecord claim = invocation.getArgument(0);
+            claim.setId(701L);
+            return 1;
+        });
+
+        assertBiz(() -> service.executeClaimed("caller-A", "LI-WS-99", "key-1",
+                new SampleRequest("body"), SampleResult.class, () -> {
+                    throw new BizException(ErrorCode.UNPROCESSABLE, "首次失败");
+                }), ErrorCode.UNPROCESSABLE);
+
+        verify(recordMapper, never()).updateById(any(IdempotencyRecord.class));
+    }
+
+    @Test
     void differentCallersOrActionsHashIndependently() {
         assertThat(service.hash(new SampleRequest("body"))).isNotEqualTo(service.hash(new SampleRequest("other")));
         assertThat(service.hash(new SampleRequest("body"))).isEqualTo(service.hash(new SampleRequest("body")));

@@ -268,6 +268,12 @@ public class DrugService {
                 drug.getDrugFormat(),
                 drug.getDrugPrice(),
                 drug.getStockQuantity(),
-                drug.getSubstituteGroup());
+                drug.getSubstituteGroup(),
+                drug.getDrugCode(),
+                drug.getDrugUnit(),
+                drug.getManufacturer(),
+                drug.getStockWarning(),
+                drug.getUsageNotice(),
+                drug.getEnabled());
     }
 }

@@ -6,9 +6,9 @@
     <meta name="referrer" content="no-referrer">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>药品与库存 · CareLink</title>
-    <link rel="stylesheet" href="/li/assets/reference.css?v=20261229a">
-    <link rel="stylesheet" href="/li/assets/ui.css?v=20261229a">
-    <link rel="stylesheet" href="drugs.css?v=20261229a">
+    <link rel="stylesheet" href="/li/assets/reference.css?v=20261229c">
+    <link rel="stylesheet" href="/li/assets/ui.css?v=20261229c">
+    <link rel="stylesheet" href="drugs.css?v=20261229c">
 </head>
 <body data-page="drugs">
 <div id="app">
@@ -21,9 +21,11 @@
                     <div class="portal-page-header">
                         <div>
                             <h2 class="portal-page-title">药品与库存</h2>
-                            <p class="portal-page-desc">查看药品目录与实时库存，支持批量库存校验和相互作用知识校验</p>
+                            <p class="portal-page-desc">查看药品目录与实时库存，支持单药补货、补货记录、低库存提示、Excel 批量导入、批量库存校验和相互作用知识校验</p>
                         </div>
                         <div class="portal-page-actions">
+                            <button id="stockInRecordsBtn" class="h-btn h-btn--outline" type="button">补货记录</button>
+                            <button id="importDrugsBtn" class="h-btn h-btn--primary" type="button">导入药品</button>
                             <input id="keyword" class="li-input li-drug-search" type="search" maxlength="128" placeholder="药名或药品编码" aria-label="搜索药品">
                             <button id="searchBtn" class="h-btn h-btn--outline" type="button">查询</button>
                             <button id="resetSearchBtn" class="h-btn h-btn--outline" type="button">重置</button>
@@ -32,8 +34,9 @@
 
                     <div class="li-page-section">
                         <div class="li-alert li-alert--info">
-                            <strong>校验说明：</strong>库存校验只比较当前库存，不锁定、不扣减库存；相互作用校验若提示“未完全覆盖”，表示知识库尚无该药对记录，不能据此当作“无相互作用”。
+                            <strong>校验说明：</strong>库存校验只比较当前库存，不锁定、不扣减库存；补货会增加当前库存并留下补货记录；相互作用校验若提示“未完全覆盖”，表示知识库尚无该药对记录，不能据此当作“无相互作用”。
                         </div>
+                        <p id="lowStockSummary" class="li-alert li-alert--warning" role="status" hidden></p>
 
                         <section class="h-card">
                             <div class="li-card-title-row">
@@ -55,7 +58,7 @@
                                     <tr>
                                         <th class="is-center"><input id="selectAll" class="li-checkbox" type="checkbox" aria-label="全选当前列表药品"></th>
                                         <th>药品名称 / 规格</th>
-                                        <th>药品 ID</th>
+                                        <th>药品编码</th>
                                         <th>替代组</th>
                                         <th class="is-right">单价</th>
                                         <th class="is-right">当前库存</th>
@@ -115,10 +118,135 @@
     </form>
 </dialog>
 
+<dialog id="importDialog" class="li-dialog li-dialog--wide">
+    <div class="li-dialog-head">
+        <h3>批量导入药品</h3>
+        <button class="li-dialog-close" type="button" data-dialog-close aria-label="关闭">×</button>
+    </div>
+    <form id="importForm" novalidate>
+        <div class="li-dialog-body">
+            <div class="li-import-note">
+                <div>
+                    <strong>建议先下载演示模板</strong>
+                    <p>按模板填写药品编码、名称、规格、单位、厂家、单价、库存等字段；新编码的库存作为初始库存，已有编码只更新药品目录字段。</p>
+                </div>
+                <a class="h-btn h-btn--outline h-btn--small" href="/li/assets/drug-import-demo.xlsx" download="drug-import-demo.xlsx">下载演示模板</a>
+            </div>
+            <div id="importDrop" class="li-import-drop" aria-label="Excel 文件上传区域">
+                <input id="importFile" type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden>
+                <p><strong>拖拽 Excel 文件到此处</strong>，或者</p>
+                <button id="importPickBtn" class="h-btn h-btn--outline h-btn--small" type="button">选择文件</button>
+                <p id="importFileName" class="li-import-file">尚未选择文件</p>
+            </div>
+            <p class="li-muted">支持 .xlsx / .xls，文件不超过 5MB，最多 1000 行数据。新编码的库存数量作为初始库存；已存在编码只更新目录字段，不覆盖当前库存，补货或修正库存请使用“补货”。任意行校验失败时整份文件都不会写入。</p>
+            <p id="importError" class="li-dialog-error" role="alert"></p>
+            <div id="importErrors" class="li-import-errors" hidden>
+                <div class="li-import-errors-head">
+                    <strong>校验未通过</strong>
+                    <span id="importErrorSummary" class="li-muted"></span>
+                </div>
+                <div class="li-table-wrap">
+                    <table class="li-table li-import-error-table">
+                        <thead><tr><th>Excel 行号</th><th>字段</th><th>原因</th></tr></thead>
+                        <tbody id="importErrorBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="li-dialog-foot">
+            <button id="importCancelBtn" class="h-btn h-btn--outline" type="button" data-dialog-close>取消</button>
+            <button id="importSubmitBtn" class="h-btn h-btn--primary" type="submit" disabled>开始导入</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="stockInDialog" class="li-dialog li-dialog--wide">
+    <div class="li-dialog-head">
+        <h3>药品补货</h3>
+        <button class="li-dialog-close" type="button" data-dialog-close aria-label="关闭">×</button>
+    </div>
+    <form id="stockInForm" novalidate>
+        <div class="li-dialog-body">
+            <div id="stockInDrugSummary" class="li-stock-in-summary"></div>
+            <div class="li-form-grid">
+                <div class="li-field">
+                    <label for="stockInQuantity">补货数量 <span class="li-required">*</span></label>
+                    <input id="stockInQuantity" class="li-input" type="number" min="0.001" step="0.001"
+                           inputmode="decimal" placeholder="请输入本次入库数量" autocomplete="off">
+                    <span class="li-help">大于 0，最多 3 位小数；本次数量会累加到当前库存。</span>
+                </div>
+                <div class="li-field">
+                    <label for="stockInBatchNo">批号（选填）</label>
+                    <input id="stockInBatchNo" class="li-input" type="text" maxlength="64"
+                           placeholder="例如 B20261201" autocomplete="off">
+                </div>
+                <div class="li-field">
+                    <label for="stockInExpiryDate">有效期至（选填）</label>
+                    <input id="stockInExpiryDate" class="li-input" type="date">
+                </div>
+                <div class="li-field">
+                    <label for="stockInRemark">备注（选填）</label>
+                    <input id="stockInRemark" class="li-input" type="text" maxlength="255"
+                           placeholder="例如 到货补货、盘点差异" autocomplete="off">
+                </div>
+            </div>
+            <div id="stockInPreview" class="li-stock-in-preview" aria-live="polite">补货后库存：—</div>
+            <p class="li-muted">补货只增加当前库存并保存补货记录，不涉及采购、供应商、审批或付款。操作人取当前登录药师，提交内容不能修改历史记录。</p>
+            <p id="stockInError" class="li-dialog-error" role="alert"></p>
+        </div>
+        <div class="li-dialog-foot">
+            <button id="stockInCancelBtn" class="h-btn h-btn--outline" type="button" data-dialog-close>取消</button>
+            <button id="stockInSubmitBtn" class="h-btn h-btn--primary" type="submit">确认补货</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="stockInRecordsDialog" class="li-dialog li-dialog--wide li-records-dialog">
+    <div class="li-dialog-head">
+        <h3>补货记录</h3>
+        <button class="li-dialog-close" type="button" data-dialog-close aria-label="关闭">×</button>
+    </div>
+    <div class="li-dialog-body">
+        <div class="li-card-title-row">
+            <div>
+                <p id="stockInRecordsSummary" class="li-card-subtitle">正在读取补货记录…</p>
+            </div>
+            <button id="stockInRecordsRefresh" class="h-btn h-btn--outline h-btn--small" type="button">刷新</button>
+        </div>
+        <p id="stockInRecordsError" class="li-alert li-alert--danger" role="alert" hidden></p>
+        <div class="li-table-wrap">
+            <table class="li-table li-stock-in-records-table">
+                <thead>
+                <tr>
+                    <th>补货时间</th>
+                    <th>药品</th>
+                    <th class="is-right">补货数量</th>
+                    <th class="is-right">库存变化</th>
+                    <th>批号 / 有效期</th>
+                    <th>操作人</th>
+                    <th>备注</th>
+                </tr>
+                </thead>
+                <tbody id="stockInRecordsBody">
+                <tr><td colspan="7" class="li-empty">正在读取补货记录…</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="li-pager">
+            <button id="stockInRecordsPrev" class="h-btn h-btn--outline h-btn--small" type="button" disabled>上一页</button>
+            <span id="stockInRecordsPage" class="li-muted">第 1 页</span>
+            <button id="stockInRecordsNext" class="h-btn h-btn--outline h-btn--small" type="button" disabled>下一页</button>
+        </div>
+    </div>
+    <div class="li-dialog-foot">
+        <button class="h-btn h-btn--outline" type="button" data-dialog-close>关闭</button>
+    </div>
+</dialog>
+
 <div id="liToastStack" class="li-toast-stack" aria-live="polite"></div>
-<script src="/li/assets/ui.js?v=20261229a"></script>
-<script src="/li/assets/shell.js?v=20261229a"></script>
-<script src="/li/assets/site-auth.js?v=20261229a"></script>
-<script src="drugs.js?v=20261229a"></script>
+<script src="/li/assets/ui.js?v=20261229c"></script>
+<script src="/li/assets/shell.js?v=20261229c"></script>
+<script src="/li/assets/site-auth.js?v=20261229c"></script>
+<script src="drugs.js?v=20261229c"></script>
 </body>
 </html>
