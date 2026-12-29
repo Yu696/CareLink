@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import OrderCard from '../components/OrderCard.vue'
 import PaginationBar from '../components/PaginationBar.vue'
@@ -19,6 +19,10 @@ const total = ref(0)
 const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
+
+const selfPatientIds = computed(() => patients.value
+  .filter(p => p.relationType === 'SELF' && p.status === 'ACTIVE' && p.patientId)
+  .map(p => p.patientId as string))
 
 async function load() {
   loading.value = true
@@ -52,6 +56,21 @@ async function cancel(row: OrderView) {
     ElMessage.success(result.payStatus === 'REFUNDED'
       ? `退号成功，退款单 ${result.refundNo || ''}，金额 ${result.refundAmount ?? ''}`
       : '退号成功，缴费单已关闭')
+    await load()
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+
+async function checkIn(row: OrderView) {
+  if (!confirm('确认签到？签到后医生将按排队号叫号。')) return
+  busy.value = true
+  error.value = ''
+  try {
+    await registrationApi.checkIn(row.registrationId)
+    ElMessage.success('签到成功')
     await load()
   } catch (e) {
     error.value = (e as Error).message
@@ -109,7 +128,7 @@ onMounted(async () => {
     </div>
     <div v-else class="reg-cards">
       <OrderCard v-for="order in orders" :key="order.registrationId" :order="order" :busy="busy"
-                 @cancel="cancel" />
+                 :self-patient-ids="selfPatientIds" @cancel="cancel" @check-in="checkIn" />
     </div>
     <PaginationBar v-if="total > size" :page="page" :size="size" :total="total" :busy="loading || busy"
                    @change="search" />

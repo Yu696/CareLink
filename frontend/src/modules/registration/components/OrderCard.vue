@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
-  canCancelOrder, label, money, orderStatusLabels, payStatusLabels, sourceLabels, timeRange,
+  canCancelOrder, canCheckInOrder, label, money, orderStatusLabels, payStatusLabels, sourceLabels, timeRange,
 } from '../labels'
 import type { OrderView } from '../types'
 
-const props = defineProps<{ order: OrderView; busy?: boolean }>()
-const emit = defineEmits<{ (e: 'cancel', order: OrderView): void }>()
+const props = defineProps<{ order: OrderView; busy?: boolean; selfPatientIds?: string[] }>()
+const emit = defineEmits<{
+  (e: 'cancel', order: OrderView): void
+  (e: 'check-in', order: OrderView): void
+}>()
 
 const cancelable = computed(() => canCancelOrder(props.order.status, props.order.startTime))
+const checkable = computed(() => canCheckInOrder(
+  props.order.status, props.order.visitDate, props.order.patientId, props.selfPatientIds ?? []))
 const statusClass = computed(() => {
   if (props.order.status === 'RESERVED' || props.order.status === 'VISITED' || props.order.status === 'CHECKED_IN') return 'ok'
   if (props.order.status === 'PENDING_PAYMENT') return 'warn'
@@ -44,6 +49,8 @@ const statusClass = computed(() => {
         <RouterLink class="reg-btn outline" :to="'/orders/' + order.registrationId">查看详情</RouterLink>
         <RouterLink v-if="order.status === 'PENDING_PAYMENT' && order.payOrderNo" class="reg-btn primary"
                     :to="'/pay/' + order.payOrderNo + '?registrationId=' + order.registrationId">去缴费</RouterLink>
+        <button v-if="checkable" type="button" class="reg-btn primary" :disabled="busy"
+                @click="emit('check-in', order)">签到</button>
         <button v-if="cancelable" type="button" class="reg-btn danger" :disabled="busy"
                 @click="emit('cancel', order)">退号</button>
       </div>

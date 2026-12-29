@@ -75,3 +75,8 @@ export function shortId(value?: string | null): string {
 export function canCancelOrder(status: string, startTime: string): boolean {
   return ['PENDING_PAYMENT', 'RESERVED'].includes(status) && new Date(startTime).getTime() > Date.now()
 }
+
+/** 患者本人自助签到：仅 RESERVED、就诊当日、本人挂号单（代办不算）。 */
+export function canCheckInOrder(status: string, visitDate: string, patientId: string, selfPatientIds: string[]): boolean {
+  return status === 'RESERVED' && visitDate === shanghaiDate() && selfPatientIds.includes(patientId)
+}
