@@ -10,7 +10,9 @@ import com.carelink.li.dto.PharmacyStatusWriteback;
 import com.carelink.li.dto.ai.DiagnosisAiInput;
 import com.carelink.li.dto.ref.DoctorBriefView;
 import com.carelink.li.dto.ref.PharmacyCheckInView;
+import com.carelink.li.dto.ref.PharmacyCheckInPage;
 import com.carelink.li.dto.ref.PrescriptionView;
+import com.carelink.li.dto.ref.RegistrationSummaryView;
 import com.carelink.li.port.ExamReportClient;
 import com.carelink.li.port.ExamWorkstationClient;
 import com.carelink.li.service.SiteAuthService;
@@ -189,10 +191,12 @@ class CrossGroupHttpAdaptersTest {
 
         HttpPrescriptionQueryAdapter query = new HttpPrescriptionQueryAdapter(properties, mapper);
         reply.set(json(data("{\"prescriptionNo\":\"RX1\",\"patientId\":\"2001\",\"pharmacyStatus\":\"CHECKED_IN\"," +
+                "\"payerUserId\":\"8001\"," +
                 "\"items\":[{\"prescriptionItemId\":\"10001\",\"drugId\":\"5\",\"drugName\":\"阿莫西林胶囊\"," +
                 "\"drugNumber\":2,\"drugPrice\":18.50,\"amount\":37.00}]}")));
         PrescriptionView prescription = query.getPrescription("RX1");
         assertThat(prescription.getPrescriptionNo()).isEqualTo("RX1");
+        assertThat(prescription.getPayerUserId()).isEqualTo("8001");
         assertThat(prescription.getItems().get(0).getPrescriptionItemId()).isEqualTo("10001");
         assertThat(last.get().getRequestURI().getPath()).isEqualTo("/internal/shen/v1/prescriptions/RX1");
 
@@ -210,6 +214,57 @@ class CrossGroupHttpAdaptersTest {
         reply.set("{}");
         assertThat(query.getPrescription("missing")).isNull();
         assertThat(checkIn.getCheckIn("missing")).isNull();
+    }
+
+    @Test
+    void pharmacyCheckInListUsesSupplementalShenEndpointAndFilters() {
+        reply.set(json(data("{\"items\":[{\"prescriptionNo\":\"RX1\",\"registrationId\":\"7001\"," +
+                "\"patientId\":\"5001\",\"patientName\":\"演示患者甲\",\"checkInStatus\":\"CHECKED_IN\"," +
+                "\"checkedInAt\":\"2026-12-30T08:00:00+08:00\",\"pharmacyStatus\":\"CHECKED_IN\"}]," +
+                "\"page\":1,\"size\":20,\"total\":1}")));
+
+        PharmacyCheckInPage page = new HttpPharmacyCheckInListAdapter(properties, mapper)
+                .listCheckedIn(1, 20);
+
+        assertThat(page.total()).isEqualTo(1);
+        assertThat(page.items()).singleElement().satisfies(item -> {
+            assertThat(item.getPrescriptionNo()).isEqualTo("RX1");
+            assertThat(item.getPatientId()).isEqualTo("5001");
+            assertThat(item.getPatientName()).isEqualTo("演示患者甲");
+            assertThat(item.getCheckInStatus()).isEqualTo("CHECKED_IN");
+        });
+        assertThat(last.get().getRequestURI().getPath())
+                .isEqualTo("/internal/shen/v1/pharmacy-check-ins");
+        assertThat(last.get().getRequestURI().getRawQuery())
+                .isEqualTo("checkInStatus=CHECKED_IN&pharmacyStatus=CHECKED_IN&page=1&size=20");
+        assertThat(last.get().getRequestHeaders().getFirst("X-Service-Token")).isEqualTo("shen-li-token");
+    }
+
+    @Test
+    void pharmacyCheckInListMissingEndpointIsUnavailableInsteadOfEmpty() {
+        replyStatus.set(404);
+        reply.set("{\"code\":404,\"message\":\"未找到\",\"data\":null}");
+
+        assertThatThrownBy(() -> new HttpPharmacyCheckInListAdapter(properties, mapper).listCheckedIn(1, 20))
+                .isInstanceOfSatisfying(BizException.class,
+                        error -> assertThat(error.errorCode()).isEqualTo(ErrorCode.UNAVAILABLE));
+    }
+
+    @Test
+    void registrationSummaryReadsPayerAccountFromR035() {
+        reply.set(json(data("{\"registrationId\":\"1001\",\"patientId\":\"2001\"," +
+                "\"userId\":\"8001\",\"status\":\"CHECKED_IN\"}")));
+
+        RegistrationSummaryView summary = new HttpRegistrationSummaryAdapter(properties, mapper)
+                .getSummary("1001", "2001");
+
+        assertThat(summary.getUserId()).isEqualTo("8001");
+        assertThat(summary.getPatientId()).isEqualTo("2001");
+        assertThat(last.get().getRequestURI().getPath())
+                .isEqualTo("/internal/v1/registration/orders/1001/summary");
+        assertThat(last.get().getRequestURI().getRawQuery()).isEqualTo("patientId=2001");
+        assertThat(last.get().getRequestHeaders().getFirst("X-Service-Token")).isEqualTo("yu-li-token");
+        assertThat(last.get().getRequestHeaders().getFirst("Authorization")).isNull();
     }
 
     @Test

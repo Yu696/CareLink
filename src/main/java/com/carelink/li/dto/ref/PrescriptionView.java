@@ -20,6 +20,7 @@ public class PrescriptionView {
     private String reviewResult;
     private String payOrderNo;
     private String payStatus;
+    private String payerUserId;
     private String refundNo;
     private Integer version;
     private List<PrescriptionItemView> items = new ArrayList<PrescriptionItemView>();
@@ -118,6 +119,14 @@ public class PrescriptionView {
 
     public void setPayStatus(String payStatus) {
         this.payStatus = payStatus;
+    }
+
+    public String getPayerUserId() {
+        return payerUserId;
+    }
+
+    public void setPayerUserId(String payerUserId) {
+        this.payerUserId = payerUserId;
     }
 
     public String getRefundNo() {

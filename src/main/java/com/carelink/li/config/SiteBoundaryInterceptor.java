@@ -15,7 +15,7 @@ import java.util.List;
  */
 public final class SiteBoundaryInterceptor implements HandlerInterceptor {
 
-    private static final String PAGE_VERSION = "20261229c";
+    private static final String PAGE_VERSION = "20261230b";
 
     private static final List<String> PHARMACY_ROOTS = List.of("/pharmacy");
     private static final List<String> PHARMACY_PREFIXES = List.of("/api/li/v1/pharmacy-");

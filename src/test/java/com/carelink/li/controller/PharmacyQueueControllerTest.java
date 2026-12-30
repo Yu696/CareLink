@@ -5,7 +5,10 @@ import com.carelink.li.common.ErrorCode;
 import com.carelink.li.dto.PharmacyQueueEnqueueRequest;
 import com.carelink.li.dto.PharmacyQueueEntryView;
 import com.carelink.li.dto.PharmacyQueueListResponse;
+import com.carelink.li.dto.PharmacyWaitingCandidatePage;
+import com.carelink.li.dto.PharmacyWaitingCandidateView;
 import com.carelink.li.service.PharmacyQueueService;
+import com.carelink.li.service.PharmacyWaitingListService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -41,6 +44,38 @@ class PharmacyQueueControllerTest {
 
     @MockBean
     private PharmacyQueueService pharmacyQueueService;
+
+    @MockBean
+    private PharmacyWaitingListService pharmacyWaitingListService;
+
+    @Test
+    void waitingCandidatesComeFromShenCheckInsAndMarkLocalQueueState() throws Exception {
+        when(pharmacyWaitingListService.list(1, 20)).thenReturn(new PharmacyWaitingCandidatePage(
+                List.of(new PharmacyWaitingCandidateView(PRESCRIPTION_NO, "1001", "88", "演示患者",
+                        CHECK_IN, "CHECKED_IN", false, null)), 1, 20, 1));
+
+        mockMvc.perform(get(BASE + "/candidates"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.page").value(1))
+                .andExpect(jsonPath("$.data.size").value(20))
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].prescriptionNo").value(PRESCRIPTION_NO))
+                .andExpect(jsonPath("$.data.items[0].patientName").value("演示患者"))
+                .andExpect(jsonPath("$.data.items[0].enqueued").value(false));
+
+        verify(pharmacyWaitingListService).list(1, 20);
+    }
+
+    @Test
+    void waitingCandidatesUnavailableIsMappedTo503() throws Exception {
+        when(pharmacyWaitingListService.list(1, 20))
+                .thenThrow(new BizException(ErrorCode.UNAVAILABLE, "沈组待入队处方列表适配器尚未配置"));
+
+        mockMvc.perform(get(BASE + "/candidates"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value(503));
+    }
 
     @Test
     void enqueueAcceptsIdempotencyHeaderAndJsonBody() throws Exception {

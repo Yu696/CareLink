@@ -6,9 +6,11 @@ import com.carelink.li.client.HttpEmrSummaryAdapter;
 import com.carelink.li.client.HttpExamExecutionWritebackAdapter;
 import com.carelink.li.client.HttpPaymentAdapter;
 import com.carelink.li.client.HttpPharmacyCheckInAdapter;
+import com.carelink.li.client.HttpPharmacyCheckInListAdapter;
 import com.carelink.li.client.HttpPharmacyReviewAiAdapter;
 import com.carelink.li.client.HttpPrescriptionQueryAdapter;
 import com.carelink.li.client.HttpPrescriptionWritebackAdapter;
+import com.carelink.li.client.HttpRegistrationSummaryAdapter;
 import com.carelink.li.client.HttpStaffDirectoryAdapter;
 import com.carelink.li.common.BizException;
 import com.carelink.li.common.ErrorCode;
@@ -18,9 +20,11 @@ import com.carelink.li.port.EmrSummaryPort;
 import com.carelink.li.port.ExamExecutionWritebackPort;
 import com.carelink.li.port.PaymentPort;
 import com.carelink.li.port.PharmacyCheckInPort;
+import com.carelink.li.port.PharmacyCheckInListPort;
 import com.carelink.li.port.PharmacyReviewAiPort;
 import com.carelink.li.port.PrescriptionQueryPort;
 import com.carelink.li.port.PrescriptionWritebackPort;
+import com.carelink.li.port.RegistrationSummaryPort;
 import com.carelink.li.port.StaffDirectoryPort;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -51,6 +55,28 @@ public class ExternalPortConfiguration {
         }
         return prescriptionNo -> {
             throw new BizException(ErrorCode.UNAVAILABLE, "沈组 SH-CHK-04 药房签到查询适配器尚未配置");
+        };
+    }
+
+    @Bean
+    public PharmacyCheckInListPort pharmacyCheckInListPort(CareLinkClientProperties properties,
+                                                           ObjectMapper objectMapper) {
+        if (properties.getShen().configured()) {
+            return new HttpPharmacyCheckInListAdapter(properties, objectMapper);
+        }
+        return (page, size) -> {
+            throw new BizException(ErrorCode.UNAVAILABLE, "沈组待入队处方列表适配器尚未配置");
+        };
+    }
+
+    @Bean
+    public RegistrationSummaryPort registrationSummaryPort(CareLinkClientProperties properties,
+                                                           ObjectMapper objectMapper) {
+        if (properties.getYu().configured()) {
+            return new HttpRegistrationSummaryAdapter(properties, objectMapper);
+        }
+        return (registrationId, patientId) -> {
+            throw new BizException(ErrorCode.UNAVAILABLE, "余组挂号摘要查询适配器尚未配置");
         };
     }
 

@@ -17,6 +17,28 @@
 .li-detail-panel #readonlyHint { margin: 0 0 14px; }
 .li-pay-status + .li-actions { margin-top: 8px; }
 .li-operator-field input::placeholder { font-size: 12px; }
+.li-help.is-ok { color: #529b2e; }
+.li-help.is-warn { color: #a76a1c; }
+#payerUserId[readonly] { background: #f5faf9; color: #154c5c; }
+.li-candidate-head { margin-bottom: 2px; align-items: center; }
+.li-candidate-table { min-width: 700px; }
+.li-candidate-table .li-cell-main { overflow-wrap: anywhere; }
+.li-candidate-pager { justify-content: center; margin-top: 10px; }
+.li-rx-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.li-rx-section-head .li-section-heading { margin: 0; }
+.li-rx-section-head .h-btn { flex: 0 0 auto; }
+.li-rx-source { margin: 0 0 10px; color: #909399; font-size: 12px; line-height: 1.6; }
+.li-rx-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 8px; color: #606266; font-size: 12px; line-height: 1.6; }
+.li-rx-meta b { color: #303133; font-weight: 600; }
+.li-rx-diagnosis { margin: 0 0 9px; padding: 8px 10px; border: 1px solid #eff4f7; border-radius: 8px; background: #f7fafc; color: #303133; font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.li-rx-diagnosis b { color: #606266; font-weight: 500; }
+.li-rx-items { display: flex; flex-direction: column; gap: 8px; }
+.li-rx-item { padding: 9px 10px; border: 1px solid #e8eef3; border-radius: 8px; background: #fafcfd; }
+.li-rx-item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; color: #303133; font-size: 12.5px; }
+.li-rx-item-head strong { overflow-wrap: anywhere; }
+.li-rx-item-head span { flex: 0 0 auto; color: #154c5c; font-weight: 600; }
+.li-rx-usage { margin-top: 4px; color: #606266; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.li-rx-price { margin-top: 4px; color: #909399; font-size: 11.5px; }
 @media (max-width: 1180px) {
     .li-pharmacy-workspace { grid-template-columns: 1fr; }
 }

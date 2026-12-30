@@ -40,7 +40,12 @@
         decisions: new Map(),
         payments: new Map(),
         dispenses: new Map(),
-        pendingKeys: new Map()
+        pendingKeys: new Map(),
+        candidates: {page: 1, size: 20, total: 0},
+        payerAccounts: new Map(),
+        payerLoading: new Set(),
+        prescriptions: new Map(),
+        prescriptionLoading: new Set()
     };
     var storage = {key: null};
 
@@ -188,7 +193,7 @@
 
         if (!rows.length) {
             var empty = state.queueError ? '暂时无法读取药房队列，请稍后刷新重试。'
-                : state.filter ? '当前筛选条件下没有候药记录。' : '暂无候药记录，点击右上角「入队登记」开始。';
+                : state.filter ? '当前筛选条件下没有候药记录。' : '暂无候药记录，点击右上角「选择待入队处方」开始。';
             $('queueBody').innerHTML = '<tr><td colspan="7" class="li-empty">' + esc(empty) + '</td></tr>';
             return;
         }
@@ -293,7 +298,7 @@
         $('callNextBtn').disabled = busy || !hasWaiting;
         $('callNextBtn').title = hasWaiting ? '' : '当前没有等待叫号的候药患者';
         $('enqueueBtn').disabled = busy;
-        $('enqueueSubmitBtn').disabled = busy;
+        $('candidateRefreshBtn').disabled = busy;
         $('pharmacistId').disabled = busy;
         $('aiBtn').disabled = busy || !q || q.queueState === 'DONE';
         $('decisionBtn').disabled = busy || !q || q.queueState === 'DONE';
@@ -301,13 +306,172 @@
         $('finalDecision').disabled = busy || !q || q.queueState === 'DONE';
         $('finalRemark').disabled = busy || !q || q.queueState === 'DONE';
         $('payerUserId').disabled = busy || !q || q.queueState === 'DONE';
+        $('payerRefreshBtn').disabled = busy || !q || q.queueState === 'DONE';
+        $('rxRefreshBtn').disabled = busy || !q;
         $('payOrderNo').disabled = busy || !q || q.queueState === 'DONE';
         $('dispenseBtn').disabled = busy || !q || q.queueState === 'DONE' || !formFor(q.prescriptionNo).payOrder.trim();
         $('queueFilter').disabled = busy;
+        document.querySelectorAll('[data-enqueue-rx]').forEach(function (button) { button.disabled = busy; });
         var disabledReason = q && q.queueState === 'DONE' ? '该处方流程已结束，不能继续操作' : '';
         ['aiBtn', 'decisionBtn', 'createPaymentBtn', 'dispenseBtn'].forEach(function (id) {
             $(id).title = $(id).disabled && !busy ? disabledReason : '';
         });
+        updateCandidatePager();
+    }
+
+    function updateCandidatePager() {
+        if (!$('candidatePage')) return;
+        var total = state.candidates.total || 0;
+        var totalPages = Math.max(1, Math.ceil(total / state.candidates.size));
+        $('candidatePage').textContent = '第 ' + state.candidates.page + ' / ' + totalPages + ' 页';
+        $('candidatePrev').disabled = state.busy || state.candidates.page <= 1;
+        $('candidateNext').disabled = state.busy || total === 0 || state.candidates.page >= totalPages;
+    }
+
+    function updatePayerUi(q) {
+        var input = $('payerUserId');
+        var hint = $('payerHint');
+        if (!q) {
+            input.readOnly = false;
+            hint.className = 'li-help';
+            hint.textContent = '选择处方后，系统会自动带入患者本人或授权代办的余组付款账号。';
+            return;
+        }
+        var rx = q.prescriptionNo;
+        if (state.payerLoading.has(rx)) {
+            input.readOnly = true;
+            hint.className = 'li-help';
+            hint.textContent = '正在自动匹配付款账号…';
+            return;
+        }
+        var account = state.payerAccounts.get(rx);
+        if (!account) {
+            input.readOnly = false;
+            hint.className = 'li-help';
+            hint.textContent = '选择处方后，系统会自动带入患者本人或授权代办的余组付款账号。';
+            return;
+        }
+        if (account.available) {
+            input.readOnly = true;
+            hint.className = 'li-help is-ok';
+            hint.textContent = account.source === 'PRESCRIPTION'
+                ? '已带入处方中记录的付款账号，无需手填。'
+                : '已按本次挂号账号自动带入，无需手填。';
+            return;
+        }
+        input.readOnly = false;
+        hint.className = 'li-help is-warn';
+        hint.textContent = account.error
+            ? '自动匹配失败：' + account.error + ' 可点击“重新匹配”；如仍失败再按联调兜底填写，余组建单时仍会校验付款关系。'
+            : '余组未返回已授权的付款账号，请点击“重新匹配”；如仍为空，请让患者或授权代办确认，不能拿患者 ID、手机号或医护账号代替。';
+    }
+
+    function ensurePayerAccount(q, force) {
+        if (!q || !q.prescriptionNo) return;
+        var rx = q.prescriptionNo;
+        if (state.payerLoading.has(rx)) return;
+        if (!force && state.payerAccounts.has(rx)) return;
+        if (force) state.payerAccounts.delete(rx);
+        state.payerLoading.add(rx);
+        updatePayerUi(q);
+        LiUI.request('/api/li/v1/pharmacy-payments/payer-account?prescriptionNo='
+            + encodeURIComponent(rx))
+            .then(function (result) {
+                var data = result.data || {};
+                var payerUserId = data.payerUserId ? String(data.payerUserId) : '';
+                var account = {
+                    available: !!data.available && !!payerUserId,
+                    payerUserId: payerUserId,
+                    source: data.source || '',
+                    error: ''
+                };
+                state.payerAccounts.set(rx, account);
+                if (account.available) {
+                    formFor(rx).payer = payerUserId;
+                    if (state.selectedNo === rx) $('payerUserId').value = payerUserId;
+                    persistState();
+                }
+            })
+            .catch(function (error) {
+                state.payerAccounts.set(rx, {
+                    available: false, payerUserId: '', source: '', error: LiUI.messageOf(error)
+                });
+            })
+            .finally(function () {
+                state.payerLoading.delete(rx);
+                if (state.selectedNo === rx) {
+                    updatePayerUi(selectedEntry());
+                    updateControls();
+                }
+            });
+    }
+
+    function renderPrescriptionDetail(q) {
+        var host = $('rxDetail');
+        if (!host) return;
+        if (!q) {
+            host.innerHTML = '<p class="li-muted">选择处方后读取门诊处方。</p>';
+            return;
+        }
+        var rx = q.prescriptionNo;
+        if (state.prescriptionLoading.has(rx)) {
+            host.innerHTML = '<p class="li-muted">正在读取门诊处方…</p>';
+            return;
+        }
+        var entry = state.prescriptions.get(rx);
+        if (!entry) {
+            host.innerHTML = '<p class="li-muted">正在读取门诊处方…</p>';
+            return;
+        }
+        if (!entry.ok) {
+            host.innerHTML = '<div class="li-alert li-alert--danger"><strong>门诊处方读取失败</strong>'
+                + '<div>' + esc(entry.error || '沈组处方接口暂时不可用') + '</div>'
+                + '<div class="li-muted">可点击“刷新处方”重试。</div></div>';
+            return;
+        }
+        var p = entry.data || {};
+        var doctor = p.doctorName || p.doctorId || '—';
+        var department = p.departmentName || p.departmentId || '—';
+        var items = Array.isArray(p.items) ? p.items : [];
+        var itemHtml = items.length ? items.map(function (item) {
+            return '<div class="li-rx-item">'
+                + '<div class="li-rx-item-head"><strong>' + esc(item.drugName || '未命名药品') + '</strong>'
+                + '<span>× ' + esc(LiUI.quantity(item.drugNumber)) + '</span></div>'
+                + (item.drugUsage
+                    ? '<div class="li-rx-usage">用法用量：' + esc(item.drugUsage) + '</div>' : '')
+                + '<div class="li-rx-price">单价 ' + LiUI.money(item.drugPrice)
+                + ' · 金额 ' + LiUI.money(item.amount) + '</div>'
+                + '</div>';
+        }).join('') : '<p class="li-muted">门诊处方没有药品明细。</p>';
+        host.innerHTML = '<div class="li-rx-meta"><span>开方医生 <b>' + esc(doctor) + '</b></span>'
+            + '<span>科室 <b>' + esc(department) + '</b></span></div>'
+            + (p.diagnosis
+                ? '<div class="li-rx-diagnosis"><b>诊断：</b>' + esc(p.diagnosis) + '</div>' : '')
+            + '<div class="li-rx-items">' + itemHtml + '</div>';
+    }
+
+    function ensurePrescriptionDetail(q, force) {
+        if (!q || !q.prescriptionNo) return;
+        var rx = q.prescriptionNo;
+        if (state.prescriptionLoading.has(rx)) return;
+        if (!force && state.prescriptions.has(rx)) return;
+        if (force) state.prescriptions.delete(rx);
+        state.prescriptionLoading.add(rx);
+        renderPrescriptionDetail(q);
+        LiUI.request('/api/li/v1/pharmacy-prescriptions/' + encodeURIComponent(rx))
+            .then(function (result) {
+                state.prescriptions.set(rx, {ok: true, data: result.data || {}});
+            })
+            .catch(function (error) {
+                state.prescriptions.set(rx, {ok: false, error: LiUI.messageOf(error)});
+            })
+            .finally(function () {
+                state.prescriptionLoading.delete(rx);
+                if (state.selectedNo === rx) {
+                    renderPrescriptionDetail(selectedEntry());
+                    updateControls();
+                }
+            });
     }
 
     function syncDetail() {
@@ -317,9 +481,11 @@
         if (!q) {
             var hasActive = state.queue.some(function (entry) { return entry.queueState !== 'DONE'; });
             $('detailEmptyText').innerHTML = state.queue.length === 0
-                ? '暂无候药记录<br>点击「入队登记」登记新的候药处方'
+                ? '暂无候药记录<br>点击「选择待入队处方」入队新的候药处方'
                 : (hasActive ? '从左侧队列中选择一条候药记录<br>开始审方、药费与发药流程'
-                    : '当前没有待处理记录<br>可点击「入队登记」新增，或在左侧点击已完成记录查看详情');
+                    : '当前没有待处理记录<br>可点击「选择待入队处方」新增，或在左侧点击已完成记录查看详情');
+            updatePayerUi(null);
+            renderPrescriptionDetail(null);
             updateControls();
             return;
         }
@@ -331,6 +497,10 @@
             $('finalRemark').placeholder = form.decision === 'REJECT' ? '请填写驳回原因（REJECT 必填）' : '可填写审方意见';
             $('payerUserId').value = form.payer;
         }
+        ensurePayerAccount(q, false);
+        updatePayerUi(q);
+        ensurePrescriptionDetail(q, false);
+        renderPrescriptionDetail(q);
         $('detailRxNo').textContent = q.prescriptionNo;
         var info = queueTagValue(q.queueState);
         $('detailState').className = 'li-tag li-tag--' + info.tone;
@@ -398,28 +568,83 @@
         }
     }
 
-    function openEnqueue() {
-        if (state.busy) return;
-        $('enqueueForm').reset();
-        $('enqueueError').textContent = '';
-        $('enqueueDialog').showModal();
-        window.setTimeout(function () { $('enqueuePrescriptionNo').focus(); }, 10);
+    function renderCandidates(items) {
+        if (!items.length) {
+            $('candidateSummary').textContent = '暂无已签到的待入队处方';
+            $('candidateBody').innerHTML = '<tr><td colspan="5" class="li-empty">暂无已签到的待入队处方。</td></tr>';
+            return;
+        }
+        $('candidateSummary').textContent = '共 ' + state.candidates.total + ' 条已签到处方 · 按签到时间升序';
+        $('candidateBody').innerHTML = items.map(function (item) {
+            var patient = item.patientName
+                ? '<div class="li-cell-main">' + esc(item.patientName) + '</div>'
+                    + '<div class="li-cell-sub">患者 ID ' + esc(item.patientId) + '</div>'
+                : '<div class="li-cell-main">患者 ' + esc(item.patientId) + '</div>';
+            var stateTag;
+            if (item.enqueued) {
+                var info = queueTagValue(item.queueState);
+                stateTag = '<span class="li-tag li-tag--info">已在队列' + (item.queueState ? ' · ' + esc(info.label) : '') + '</span>';
+            } else {
+                stateTag = '<span class="li-tag li-tag--warning">待入队</span>';
+            }
+            var action = item.enqueued
+                ? '<button type="button" class="li-row-action" disabled title="该处方已在候药队列中">已入队</button>'
+                : '<button type="button" class="li-row-action" data-enqueue-rx="' + esc(item.prescriptionNo)
+                    + '">入队</button>';
+            return '<tr>'
+                + '<td><div class="li-cell-main is-mono">' + esc(item.prescriptionNo) + '</div>' + patient + '</td>'
+                + '<td class="is-mono">' + esc(item.registrationId) + '</td>'
+                + '<td>' + esc(LiUI.formatDateTime(item.checkedInAt)) + '</td>'
+                + '<td class="is-center">' + stateTag + '</td>'
+                + '<td class="is-center">' + action + '</td>'
+                + '</tr>';
+        }).join('');
     }
 
-    async function doEnqueue(event) {
-        if (event) event.preventDefault();
-        var raw = $('enqueuePrescriptionNo').value.trim();
-        if (!raw) {
-            $('enqueueError').textContent = '请输入处方号';
-            return;
+    async function loadCandidates(page) {
+        if (state.busy) return;
+        state.busy = true;
+        updateControls();
+        $('enqueueError').hidden = true;
+        $('enqueueError').textContent = '';
+        $('candidateSummary').textContent = '正在读取已签到处方…';
+        $('candidateBody').innerHTML = '<tr><td colspan="5" class="li-empty">正在读取已签到处方…</td></tr>';
+        try {
+            var result = await LiUI.request('/api/li/v1/pharmacy-queue/candidates?page='
+                + encodeURIComponent(String(page)) + '&size=' + state.candidates.size);
+            var data = result.data || {};
+            state.candidates.page = data.page || page;
+            state.candidates.total = data.total || 0;
+            renderCandidates(data.items || []);
+        } catch (error) {
+            state.candidates.page = page;
+            state.candidates.total = 0;
+            $('enqueueError').hidden = false;
+            $('enqueueError').textContent = LiUI.messageOf(error);
+            $('candidateSummary').textContent = '待入队列表读取失败';
+            $('candidateBody').innerHTML = '<tr><td colspan="5" class="li-empty">无法读取待入队处方，请稍后重试。</td></tr>';
+        } finally {
+            state.busy = false;
+            updateControls();
+            updateCandidatePager();
         }
-        if (raw.length > 32) {
-            $('enqueueError').textContent = '处方号长度不能超过 32';
-            return;
-        }
+    }
+
+    function openEnqueue() {
+        if (state.busy) return;
+        state.candidates.page = 1;
+        $('enqueueDialog').showModal();
+        loadCandidates(1);
+    }
+
+    async function enqueueCandidate(prescriptionNo) {
+        if (!prescriptionNo || state.busy) return;
         await runAction(async function () {
+            $('enqueueError').hidden = true;
+            $('enqueueError').textContent = '';
             try {
-                var data = await write('/api/li/v1/pharmacy-queue/enqueue', {prescriptionNo: raw}, 'enqueue');
+                var data = await write('/api/li/v1/pharmacy-queue/enqueue',
+                    {prescriptionNo: prescriptionNo}, 'enqueue');
                 $('enqueueDialog').close();
                 state.selectedNo = data.prescriptionNo;
                 state.renderedFor = null;
@@ -427,6 +652,7 @@
                 await refreshAfterWrite();
                 toast('已入队：' + data.prescriptionNo + '（' + data.queueNumber + ' 号）');
             } catch (error) {
+                $('enqueueError').hidden = false;
                 $('enqueueError').textContent = LiUI.messageOf(error);
             }
         });
@@ -496,6 +722,11 @@
         if (!q) return;
         var form = formFor(q.prescriptionNo);
         form.payer = $('payerUserId').value.trim();
+        if (!form.payer) {
+            toast('付款账号尚未带入，请点击“重新匹配”或让患者/授权代办确认付款账号', 'error');
+            $('payerHint').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+            return;
+        }
         if (!/^[1-9][0-9]{0,18}$/.test(form.payer)) {
             toast('请输入有效的付款账号', 'error');
             $('payerUserId').focus();
@@ -543,9 +774,22 @@
 
     function bindEvents() {
         $('enqueueBtn').addEventListener('click', openEnqueue);
-        $('enqueueForm').addEventListener('submit', doEnqueue);
         $('enqueueDialog').addEventListener('click', function (event) {
             if (event.target === $('enqueueDialog') && !state.busy) $('enqueueDialog').close();
+        });
+        $('candidateRefreshBtn').addEventListener('click', function () {
+            loadCandidates(state.candidates.page || 1);
+        });
+        $('candidatePrev').addEventListener('click', function () {
+            if (state.candidates.page > 1) loadCandidates(state.candidates.page - 1);
+        });
+        $('candidateNext').addEventListener('click', function () {
+            var totalPages = Math.max(1, Math.ceil((state.candidates.total || 0) / state.candidates.size));
+            if (state.candidates.page < totalPages) loadCandidates(state.candidates.page + 1);
+        });
+        $('candidateBody').addEventListener('click', function (event) {
+            var button = event.target.closest('[data-enqueue-rx]');
+            if (button) enqueueCandidate(button.getAttribute('data-enqueue-rx'));
         });
         document.querySelectorAll('[data-dialog-close]').forEach(function (button) {
             button.addEventListener('click', function () {
@@ -563,6 +807,14 @@
         $('aiBtn').addEventListener('click', doAiReview);
         $('decisionBtn').addEventListener('click', doDecision);
         $('createPaymentBtn').addEventListener('click', doCreatePayment);
+        $('payerRefreshBtn').addEventListener('click', function () {
+            var q = selectedEntry();
+            if (q) ensurePayerAccount(q, true);
+        });
+        $('rxRefreshBtn').addEventListener('click', function () {
+            var q = selectedEntry();
+            if (q) ensurePrescriptionDetail(q, true);
+        });
         $('dispenseBtn').addEventListener('click', doDispense);
 
         $('queueFilter').addEventListener('change', function () {

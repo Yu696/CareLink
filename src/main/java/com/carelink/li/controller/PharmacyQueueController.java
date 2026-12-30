@@ -6,8 +6,10 @@ import com.carelink.li.dto.PharmacyQueueCallRequest;
 import com.carelink.li.dto.PharmacyQueueEnqueueRequest;
 import com.carelink.li.dto.PharmacyQueueEntryView;
 import com.carelink.li.dto.PharmacyQueueListResponse;
+import com.carelink.li.dto.PharmacyWaitingCandidatePage;
 import com.carelink.li.dto.SiteAuthDtos;
 import com.carelink.li.service.PharmacyQueueService;
+import com.carelink.li.service.PharmacyWaitingListService;
 import com.carelink.li.service.SiteAuthService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,9 +28,23 @@ import org.springframework.web.bind.annotation.RestController;
 public class PharmacyQueueController {
 
     private final PharmacyQueueService pharmacyQueueService;
+    private final PharmacyWaitingListService pharmacyWaitingListService;
 
-    public PharmacyQueueController(PharmacyQueueService pharmacyQueueService) {
+    public PharmacyQueueController(PharmacyQueueService pharmacyQueueService,
+                                   PharmacyWaitingListService pharmacyWaitingListService) {
         this.pharmacyQueueService = pharmacyQueueService;
+        this.pharmacyWaitingListService = pharmacyWaitingListService;
+    }
+
+    /**
+     * 药房签到后的待入队处方列表（补充接口）。页面从列表选择后仍调用 LI-WS-05 入队，
+     * 不再让药师从其他系统复制处方号。
+     */
+    @GetMapping("/candidates")
+    public Result<PharmacyWaitingCandidatePage> waitingCandidates(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return Result.ok(pharmacyWaitingListService.list(page, size));
     }
 
     /** LI-WS-05：确认沈组药房签到后入队。 */

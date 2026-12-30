@@ -8,8 +8,11 @@ import com.carelink.li.port.AllergyQueryPort;
 import com.carelink.li.port.PaymentPort;
 import com.carelink.li.port.PharmacyReviewAiPort;
 import com.carelink.li.port.PrescriptionWritebackPort;
+import com.carelink.li.port.RegistrationSummaryPort;
 import com.carelink.li.service.PharmacyDispenseService;
 import com.carelink.li.service.PharmacyPaymentService;
+import com.carelink.li.service.PharmacyPayerService;
+import com.carelink.li.service.PharmacyPrescriptionService;
 import com.carelink.li.service.PharmacyReviewService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,13 +38,18 @@ class PharmacyWorkflowWiringTest {
         assertThat(context.getBean(PharmacyDispenseItemMapper.class)).isNotNull();
         assertThat(context.getBean(PharmacyReviewService.class)).isNotNull();
         assertThat(context.getBean(PharmacyPaymentService.class)).isNotNull();
+        assertThat(context.getBean(PharmacyPayerService.class)).isNotNull();
+        assertThat(context.getBean(PharmacyPrescriptionService.class)).isNotNull();
         assertThat(context.getBean(PharmacyDispenseService.class)).isNotNull();
         assertThat(context.getBean(PharmacyReviewController.class)).isNotNull();
         assertThat(context.getBean(PharmacyPaymentController.class)).isNotNull();
+        assertThat(context.getBean(PharmacyPayerController.class)).isNotNull();
+        assertThat(context.getBean(PharmacyPrescriptionController.class)).isNotNull();
         assertThat(context.getBean(PharmacyDispenseController.class)).isNotNull();
         assertThat(context.getBean(PrescriptionWritebackPort.class)).isNotNull();
         assertThat(context.getBean(AllergyQueryPort.class)).isNotNull();
         assertThat(context.getBean(PharmacyReviewAiPort.class)).isNotNull();
         assertThat(context.getBean(PaymentPort.class)).isNotNull();
+        assertThat(context.getBean(RegistrationSummaryPort.class)).isNotNull();
     }
 }

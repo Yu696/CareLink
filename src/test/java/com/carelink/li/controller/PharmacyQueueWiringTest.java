@@ -4,11 +4,13 @@ import com.carelink.li.mapper.IdempotencyRecordMapper;
 import com.carelink.li.mapper.PharmacistMapper;
 import com.carelink.li.mapper.PharmacyQueueMapper;
 import com.carelink.li.port.PharmacyCheckInPort;
+import com.carelink.li.port.PharmacyCheckInListPort;
 import com.carelink.li.port.PrescriptionQueryPort;
 import com.carelink.li.port.StaffDirectoryPort;
 import com.carelink.li.service.IdempotencyService;
 import com.carelink.li.service.PharmacistQualificationService;
 import com.carelink.li.service.PharmacyQueueService;
+import com.carelink.li.service.PharmacyWaitingListService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,8 +35,10 @@ class PharmacyQueueWiringTest {
         assertThat(context.getBean(IdempotencyService.class)).isNotNull();
         assertThat(context.getBean(PharmacistQualificationService.class)).isNotNull();
         assertThat(context.getBean(PharmacyQueueService.class)).isNotNull();
+        assertThat(context.getBean(PharmacyWaitingListService.class)).isNotNull();
         assertThat(context.getBean(PharmacyQueueController.class)).isNotNull();
         assertThat(context.getBean(PharmacyCheckInPort.class)).isNotNull();
+        assertThat(context.getBean(PharmacyCheckInListPort.class)).isNotNull();
         assertThat(context.getBean(PrescriptionQueryPort.class)).isNotNull();
         assertThat(context.getBean(StaffDirectoryPort.class)).isNotNull();
     }
