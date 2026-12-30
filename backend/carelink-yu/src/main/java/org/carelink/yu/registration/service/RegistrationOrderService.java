@@ -406,7 +406,7 @@ public class RegistrationOrderService {
         RegistrationOrder order = orders.selectById(registrationId);
         if (order == null) throw new BusinessException(ErrorCode.ORDER_NOT_FOUND);
         if (!Objects.equals(order.getPatientId(), patientId)) throw new BusinessException(ErrorCode.FORBIDDEN);
-        return new RegistrationSummaryView(order.getId(), order.getPatientId(), order.getDoctorId(),
+        return new RegistrationSummaryView(order.getId(), order.getPatientId(), order.getUserId(), order.getDoctorId(),
                 order.getDepartmentId(), order.getVisitDate(),
                 OrderCreationService.instant(order.getStartTime()),
                 OrderCreationService.instant(order.getEndTime()), order.getStatus());

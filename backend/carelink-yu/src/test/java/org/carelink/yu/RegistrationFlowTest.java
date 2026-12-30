@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import org.carelink.yu.registration.dto.CreatedOrder;
 import org.carelink.yu.registration.dto.OrderView;
+import org.carelink.yu.registration.dto.RegistrationSummaryView;
 import org.carelink.yu.registration.dto.SuspensionResult;
 import org.carelink.yu.registration.service.RegistrationOrderService;
 import org.carelink.yu.registration.service.RegistrationSuspensionService;
@@ -233,6 +234,30 @@ class RegistrationFlowTest {
                 LocalDateTime.now(ZoneOffset.UTC).minusMinutes(25), secondId);
         web.perform(post("/api/v1/registration/orders/" + secondId + "/no-show").header("Authorization", doctor))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("NO_SHOW"));
+    }
+
+    @Test
+    void registrationSummaryIncludesOptionalUserId() throws Exception {
+        String patient = login("demo_patient");
+        MvcResult created = web.perform(post("/api/v1/registration/orders").header("Authorization", patient)
+                        .header("Idempotency-Key", "summary-1").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"2001\",\"scheduleId\":4101,\"slotId\":5001}"))
+                .andExpect(status().isCreated()).andReturn();
+        String registrationId = body(created).at("/data/registrationId").asText();
+
+        web.perform(get("/internal/v1/registration/orders/" + registrationId + "/summary")
+                        .param("patientId", "2001").header("X-Service-Token", SECRET))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.registrationId").value(registrationId))
+                .andExpect(jsonPath("$.data.patientId").value("2001"))
+                .andExpect(jsonPath("$.data.userId").value("1002"));
+
+        var withoutAccount = new RegistrationSummaryView(Long.parseLong(registrationId), 2001L, null, 3001L,
+                201L, LocalDate.of(2026, 1, 1), Instant.parse("2026-01-01T01:00:00Z"),
+                Instant.parse("2026-01-01T01:15:00Z"), "RESERVED");
+        JsonNode summary = json.readTree(json.writeValueAsString(withoutAccount));
+        assertThat(summary.has("userId")).isFalse();
+        assertThat(summary.path("patientId").asText()).isEqualTo("2001");
     }
 
     @Test
