@@ -48,6 +48,8 @@
         prescriptionLoading: new Set()
     };
     var storage = {key: null};
+    var PAYMENT_POLL_MS = 2000;
+    var paymentPoll = {timer: null, key: null, inFlight: false};
 
     /**
      * 刷新页面后恢复本页已确认的真实响应与未提交填写的表单。
@@ -248,10 +250,105 @@
             + esc(LiUI.formatDateTime(result.reviewedAt)) + '</div></div>';
     }
 
+    function effectivePayment(q) {
+        var form = formFor(q.prescriptionNo);
+        var payOrder = (form.payOrder || '').trim();
+        var payment = state.payments.get(q.prescriptionNo);
+        var dispense = state.dispenses.get(q.prescriptionNo);
+        if (dispense && dispense.payStatus && payOrder && dispense.payOrderNo === payOrder) {
+            return Object.assign({}, payment || {}, {
+                payOrderNo: dispense.payOrderNo,
+                payStatus: dispense.payStatus
+            });
+        }
+        if (payment && (!payOrder || !payment.payOrderNo || payment.payOrderNo === payOrder)) return payment;
+        return null;
+    }
+
+    function paymentPollTarget() {
+        var q = selectedEntry();
+        if (!q || q.queueState === 'DONE') return null;
+        var form = formFor(q.prescriptionNo);
+        var payOrderNo = (form.payOrder || '').trim();
+        if (!payOrderNo) return null;
+        var payment = effectivePayment(q);
+        if (payment && payment.payStatus && payment.payStatus !== 'PENDING_PAYMENT') return null;
+        return {prescriptionNo: q.prescriptionNo, payOrderNo: payOrderNo};
+    }
+
+    function stopPaymentPolling() {
+        if (paymentPoll.timer) {
+            clearTimeout(paymentPoll.timer);
+            paymentPoll.timer = null;
+        }
+        paymentPoll.key = null;
+    }
+
+    function ensurePaymentPolling() {
+        if (paymentPoll.inFlight) return;
+        var target = paymentPollTarget();
+        if (!target) {
+            stopPaymentPolling();
+            return;
+        }
+        var key = target.prescriptionNo + '|' + target.payOrderNo;
+        if (paymentPoll.timer && paymentPoll.key === key) return;
+        stopPaymentPolling();
+        paymentPoll.key = key;
+        paymentPoll.timer = setTimeout(pollPaymentStatus, PAYMENT_POLL_MS);
+    }
+
+    async function pollPaymentStatus() {
+        paymentPoll.timer = null;
+        var target = paymentPollTarget();
+        if (!target) {
+            paymentPoll.key = null;
+            return;
+        }
+        if (paymentPoll.inFlight) {
+            ensurePaymentPolling();
+            return;
+        }
+        paymentPoll.inFlight = true;
+        try {
+            var result = await LiUI.request('/api/li/v1/pharmacy-payments/status?prescriptionNo='
+                + encodeURIComponent(target.prescriptionNo) + '&payOrderNo=' + encodeURIComponent(target.payOrderNo));
+            var data = result.data || {};
+            if (!data.payStatus) return;
+            var previous = state.payments.get(target.prescriptionNo);
+            var wasPending = !previous || !previous.payStatus || previous.payStatus === 'PENDING_PAYMENT';
+            rememberPayment(target.prescriptionNo, data.payOrderNo || target.payOrderNo, data.payStatus);
+            persistState();
+            if (state.selectedNo === target.prescriptionNo) {
+                syncDetail();
+                if (wasPending && data.payStatus !== 'PENDING_PAYMENT') {
+                    var info = PAY_STATES[data.payStatus];
+                    toast('缴费状态已更新：' + (info ? info.label : data.payStatus),
+                        data.payStatus === 'PAID' ? 'success' : 'info', 3500);
+                }
+            }
+        } catch (ignore) {
+            // 自动轮询失败保留旧状态，不打断页面操作；手动刷新和发药时后端仍会实时核验。
+        } finally {
+            paymentPoll.inFlight = false;
+            ensurePaymentPolling();
+        }
+    }
+
+    function rememberPayment(prescriptionNo, payOrderNo, payStatus) {
+        if (!prescriptionNo || !payStatus) return;
+        var existing = state.payments.get(prescriptionNo) || {};
+        state.payments.set(prescriptionNo, Object.assign({}, existing, {
+            prescriptionNo: prescriptionNo,
+            payOrderNo: payOrderNo || existing.payOrderNo || '',
+            payStatus: payStatus
+        }));
+    }
+
     function updatePaymentUi(q) {
         var form = formFor(q.prescriptionNo);
-        var payment = state.payments.get(q.prescriptionNo);
-        var hasOrder = !!form.payOrder || !!payment;
+        var payment = effectivePayment(q);
+        var hasOrder = !!form.payOrder || !!state.payments.get(q.prescriptionNo);
         $('paymentBox').hidden = !hasOrder;
         if (!hasOrder) {
             $('payStatusTag').innerHTML = '';
@@ -309,6 +406,8 @@
         $('payerRefreshBtn').disabled = busy || !q || q.queueState === 'DONE';
         $('rxRefreshBtn').disabled = busy || !q;
         $('payOrderNo').disabled = busy || !q || q.queueState === 'DONE';
+        $('refreshPayStatusBtn').disabled = busy || !q || q.queueState === 'DONE'
+            || !formFor(q.prescriptionNo).payOrder.trim();
         $('dispenseBtn').disabled = busy || !q || q.queueState === 'DONE' || !formFor(q.prescriptionNo).payOrder.trim();
         $('queueFilter').disabled = busy;
         document.querySelectorAll('[data-enqueue-rx]').forEach(function (button) { button.disabled = busy; });
@@ -486,6 +585,7 @@
                     : '当前没有待处理记录<br>可点击「选择待入队处方」新增，或在左侧点击已完成记录查看详情');
             updatePayerUi(null);
             renderPrescriptionDetail(null);
+            ensurePaymentPolling();
             updateControls();
             return;
         }
@@ -517,6 +617,7 @@
         updateDecisionResult(q);
         updatePaymentUi(q);
         updateDispenseResult(q);
+        ensurePaymentPolling();
         updateControls();
     }
 
@@ -744,6 +845,29 @@
         });
     }
 
+    async function doRefreshPaymentStatus() {
+        var q = selectedEntry();
+        if (!q) return;
+        var form = formFor(q.prescriptionNo);
+        form.payOrder = $('payOrderNo').value.trim();
+        if (!form.payOrder) {
+            toast('请先创建或填写缴费单', 'error');
+            $('payOrderNo').focus();
+            return;
+        }
+        await runAction(async function () {
+            var result = await LiUI.request('/api/li/v1/pharmacy-payments/status?prescriptionNo='
+                + encodeURIComponent(q.prescriptionNo) + '&payOrderNo=' + encodeURIComponent(form.payOrder));
+            var data = result.data || {};
+            rememberPayment(q.prescriptionNo, data.payOrderNo || form.payOrder, data.payStatus);
+            persistState();
+            syncDetail();
+            var info = PAY_STATES[data.payStatus];
+            toast('缴费单状态：' + (info ? info.label : data.payStatus),
+                data.payStatus === 'PAID' ? 'success' : 'info');
+        });
+    }
+
     async function doDispense() {
         var q = selectedEntry();
         if (!q) return;
@@ -762,6 +886,7 @@
                 prescriptionNo: q.prescriptionNo, payOrderNo: form.payOrder, pharmacistId: pharmacistId
             }, 'dispense');
             state.dispenses.set(q.prescriptionNo, data);
+            rememberPayment(q.prescriptionNo, data.payOrderNo || form.payOrder, data.payStatus);
             persistState();
             await refreshAfterWrite();
             if (data.pharmacyStatus === 'DISPENSED') {
@@ -773,6 +898,7 @@
     }
 
     function bindEvents() {
+        window.addEventListener('pagehide', stopPaymentPolling);
         $('enqueueBtn').addEventListener('click', openEnqueue);
         $('enqueueDialog').addEventListener('click', function (event) {
             if (event.target === $('enqueueDialog') && !state.busy) $('enqueueDialog').close();
@@ -815,6 +941,7 @@
             var q = selectedEntry();
             if (q) ensurePrescriptionDetail(q, true);
         });
+        $('refreshPayStatusBtn').addEventListener('click', doRefreshPaymentStatus);
         $('dispenseBtn').addEventListener('click', doDispense);
 
         $('queueFilter').addEventListener('change', function () {

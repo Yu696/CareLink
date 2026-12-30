@@ -5,6 +5,7 @@ import com.carelink.li.common.BizException;
 import com.carelink.li.common.ErrorCode;
 import com.carelink.li.dto.PaymentCreateRequest;
 import com.carelink.li.dto.PaymentCreateResult;
+import com.carelink.li.dto.PaymentOrderView;
 import com.carelink.li.dto.PharmacyPaymentRequest;
 import com.carelink.li.dto.PharmacyPaymentResponse;
 import com.carelink.li.dto.PharmacyStatusWriteback;
@@ -164,6 +165,32 @@ public class PharmacyPaymentService {
         prescriptionWritebackPort.writePharmacyStatus(prescriptionNo, writeback, idempotencyKey);
 
         return new PharmacyPaymentResponse(prescriptionNo, payResult.payOrderNo(), payStatus);
+    }
+
+    /**
+     * 读取当前缴费单的最新状态，供工作站刷新页面上的缴费状态标签。
+     * <p>不修改处方、缴费单或库存；只把余组 PAY-C02 的当前事实投影给已登录药师，
+     * 并核对缴费单来源业务和处方号，避免查询其他业务的缴费单。页面轮询时不会重复读取沈组处方。</p>
+     */
+    public PharmacyPaymentResponse getPaymentStatus(String rawPrescriptionNo, String rawPayOrderNo) {
+        String prescriptionNo = PharmacyRules.requirePrescriptionNo(rawPrescriptionNo);
+        String payOrderNo = PharmacyRules.requireText(rawPayOrderNo, "payOrderNo", 32);
+        PaymentOrderView pay = paymentPort.getOrder(payOrderNo);
+        if (pay == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "缴费单不存在: " + payOrderNo);
+        }
+        if (pay.payOrderNo() != null && !payOrderNo.equals(pay.payOrderNo())) {
+            throw new BizException(ErrorCode.UNAVAILABLE, "余组 PAY-C02 返回的缴费单号与查询不一致");
+        }
+        if (!PharmacyRules.BIZ_TYPE_PRESCRIPTION.equals(pay.bizType())
+                || !prescriptionNo.equals(pay.bizOrderNo())) {
+            throw new BizException(ErrorCode.CONFLICT, "缴费单来源业务与处方不一致");
+        }
+        String payStatus = PharmacyRules.trimToNull(pay.status());
+        if (payStatus == null) {
+            throw new BizException(ErrorCode.UNAVAILABLE, "余组 PAY-C02 返回缺少缴费状态");
+        }
+        return new PharmacyPaymentResponse(prescriptionNo, payOrderNo, payStatus);
     }
 
     private PharmacyReview latestReview(String prescriptionNo) {

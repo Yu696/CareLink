@@ -4,6 +4,7 @@ import com.carelink.li.common.BizException;
 import com.carelink.li.common.ErrorCode;
 import com.carelink.li.dto.PaymentCreateRequest;
 import com.carelink.li.dto.PaymentCreateResult;
+import com.carelink.li.dto.PaymentOrderView;
 import com.carelink.li.dto.PharmacyPaymentRequest;
 import com.carelink.li.dto.PharmacyPaymentResponse;
 import com.carelink.li.dto.PharmacyStatusWriteback;
@@ -306,6 +307,39 @@ class PharmacyPaymentServiceTest {
         assertThat(replay).isEqualTo(stored);
         verifyNoInteractions(prescriptionPort, reviewMapper, paymentPort, drugService, writebackPort);
         verify(recordMapper, never()).insert(any(IdempotencyRecord.class));
+    }
+
+    @Test
+    void paymentStatusReadsLatestPaidStatusFromPaymentOrderWithoutSideEffects() {
+        when(paymentPort.getOrder("PAY1")).thenReturn(new PaymentOrderView("PAY1", "PRESCRIPTION", NO,
+                "88", new BigDecimal(TOTAL), new BigDecimal(TOTAL), BigDecimal.ZERO, "PAID",
+                Instant.parse("2026-12-21T08:40:00Z"), "TX1", null));
+
+        PharmacyPaymentResponse response = service.getPaymentStatus(" " + NO + " ", " PAY1 ");
+
+        assertThat(response.prescriptionNo()).isEqualTo(NO);
+        assertThat(response.payOrderNo()).isEqualTo("PAY1");
+        assertThat(response.payStatus()).isEqualTo("PAID");
+        verify(paymentPort).getOrder("PAY1");
+        verifyNoInteractions(prescriptionPort, writebackPort, drugService, reviewMapper, recordMapper);
+    }
+
+    @Test
+    void paymentStatusRejectsOrderFromAnotherPrescription() {
+        when(paymentPort.getOrder("PAY1")).thenReturn(new PaymentOrderView("PAY1", "PRESCRIPTION", "OTHER",
+                "88", new BigDecimal(TOTAL), new BigDecimal(TOTAL), BigDecimal.ZERO, "PAID",
+                Instant.parse("2026-12-21T08:40:00Z"), "TX1", null));
+
+        assertBiz(() -> service.getPaymentStatus(NO, "PAY1"), ErrorCode.CONFLICT);
+        verifyNoInteractions(prescriptionPort, writebackPort, drugService, reviewMapper, recordMapper);
+    }
+
+    @Test
+    void paymentStatusMapsMissingOrderToNotFound() {
+        when(paymentPort.getOrder("PAY-MISSING")).thenReturn(null);
+
+        assertBiz(() -> service.getPaymentStatus(NO, "PAY-MISSING"), ErrorCode.NOT_FOUND);
+        verifyNoInteractions(prescriptionPort, writebackPort, drugService, reviewMapper, recordMapper);
     }
 
     // ------------------------------------------------------------------ helpers

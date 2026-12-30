@@ -6,9 +6,9 @@
     <meta name="referrer" content="no-referrer">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>药房发药工作站 · CareLink</title>
-    <link rel="stylesheet" href="/li/assets/reference.css?v=20261230c">
-    <link rel="stylesheet" href="/li/assets/ui.css?v=20261230c">
-    <link rel="stylesheet" href="pharmacy.css?v=20261230c">
+    <link rel="stylesheet" href="/li/assets/reference.css?v=20261230e">
+    <link rel="stylesheet" href="/li/assets/ui.css?v=20261230e">
+    <link rel="stylesheet" href="pharmacy.css?v=20261230e">
 </head>
 <body data-page="pharmacy">
 <div id="app">
@@ -175,10 +175,11 @@
                                         <div class="li-field">
                                             <label for="payOrderNo">缴费单号</label>
                                             <input id="payOrderNo" class="li-input" type="text" autocomplete="off" placeholder="创建药费单后自动填入">
-                                            <span class="li-help">发药前将向缴费系统核验支付状态；未支付或退款后不能发药。</span>
+                                            <span class="li-help">待支付时页面会自动查询最新状态，支付成功后自动显示“已支付”；也可手动刷新。发药前后端仍会实时核验，未支付或退款后不能发药。</span>
                                         </div>
                                         <div class="li-actions">
                                             <span id="payStatusTag"></span>
+                                            <button id="refreshPayStatusBtn" class="h-btn h-btn--ghost h-btn--small" type="button">刷新缴费状态</button>
                                             <button id="dispenseBtn" class="h-btn h-btn--primary h-btn--small" type="button">确认已缴费并发药</button>
                                         </div>
                                     </div>
@@ -234,9 +235,9 @@
 </dialog>
 
 <div id="liToastStack" class="li-toast-stack" aria-live="polite"></div>
-<script src="/li/assets/ui.js?v=20261230c"></script>
-<script src="/li/assets/shell.js?v=20261230c"></script>
-<script src="/li/assets/site-auth.js?v=20261230c"></script>
-<script src="pharmacy.js?v=20261230c"></script>
+<script src="/li/assets/ui.js?v=20261230e"></script>
+<script src="/li/assets/shell.js?v=20261230e"></script>
+<script src="/li/assets/site-auth.js?v=20261230e"></script>
+<script src="pharmacy.js?v=20261230e"></script>
 </body>
 </html>
