@@ -1,0 +1,38 @@
+server:
+  address: "${CARELINK_BIND:127.0.0.1}"
+  port: "${GATEWAY_PORT:8080}"
+spring:
+  application:
+    name: carelink-gateway
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+        import-check:
+          enabled: false
+    gateway:
+      httpclient:
+        connect-timeout: 3000
+      routes:
+        - id: yu
+          uri: "${carelink.yu-uri}"
+          predicates:
+            - Path=/api/v1/**
+        - id: shen
+          uri: "${carelink.shen-uri}"
+          predicates:
+            - Path=/api/inpatient/v1/**
+        - id: li
+          uri: "${carelink.li-uri}"
+          predicates:
+            - Path=/api/li/v1/**
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+carelink:
+  web-origin: "${CARELINK_WEB_ORIGIN:http://127.0.0.1:5173}"
+  yu-uri: "${YU_URI:http://127.0.0.1:8081}"
+  shen-uri: "${SHEN_URI:http://127.0.0.1:8082}"
+  li-uri: "${LI_URI:http://127.0.0.1:8083}"

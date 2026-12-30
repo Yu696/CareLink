@@ -1,0 +1,6 @@
+.env
+.env.*
+.secrets/
+*.dump
+*.sql.gz
+__pycache__/

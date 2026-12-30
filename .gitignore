@@ -1,0 +1,17 @@
+# Local IDE and runtime files
+.idea/
+*.iml
+.vscode/
+.env
+.env.*
+!.env.example
+*.log
+.carelink-build/
+*.pem
+*.p12
+*.jks
+*.key
+demo_accounts.tsv
+application-local.yml
+application-local.yaml
+application-local.properties

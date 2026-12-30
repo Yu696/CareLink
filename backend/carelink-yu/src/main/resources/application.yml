@@ -1,0 +1,65 @@
+server:
+  address: "${CARELINK_BIND:127.0.0.1}"
+  port: "${YU_PORT:8081}"
+spring:
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+  application:
+    name: carelink-yu
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+        import-check:
+          enabled: false
+  datasource:
+    url: "jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:13307}/carelink_yu?sslMode=REQUIRED&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
+    username: "${MYSQL_USER:carelink_app}"
+    password: "${MYSQL_PASSWORD}"
+    hikari:
+      maximum-pool-size: 6
+      minimum-idle: 1
+  flyway:
+    enabled: true
+    clean-disabled: true
+    validate-migration-naming: true
+  data:
+    redis:
+      host: "${REDIS_HOST:127.0.0.1}"
+      port: "${REDIS_PORT:6379}"
+      password: "${REDIS_PASSWORD:}"
+      timeout: 2s
+      connect-timeout: 2s
+      repositories:
+        enabled: false
+  jackson:
+    time-zone: UTC
+    serialization:
+      write-dates-as-timestamps: false
+mybatis-plus:
+  global-config:
+    banner: false
+    db-config:
+      id-type: assign_id
+springdoc:
+  api-docs:
+    enabled: "${CARELINK_DOCS:false}"
+  swagger-ui:
+    enabled: "${CARELINK_DOCS:false}"
+carelink:
+  jwt-key: "${CARELINK_JWT_KEY}"
+  jwt-ttl: 2h
+  services:
+    shen: "${CARELINK_SHEN_TOKEN:}"
+    li: "${CARELINK_LI_TOKEN:}"
+  files-root: "${CARELINK_FILES_ROOT:${user.home}/.carelink/uploads}"
+  payment:
+    # 模拟支付入口仅在实训环境开启；关闭时 OP-06 返回 43012。
+    mock-enabled: "${CARELINK_PAYMENT_MOCK_ENABLED:false}"
+logging:
+  pattern:
+    level: "%5p [%X{traceId:-}]"

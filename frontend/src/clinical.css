@@ -1,0 +1,23 @@
+nav { flex-wrap:wrap }
+.clinical { display:grid; gap:18px; margin-top:22px; font-size:14px; line-height:1.65; min-width:0 }
+.clinical .tools,.clinical .item { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+.clinical .grow { flex:1 1 135px }
+.clinical .item { justify-content:space-between; border-bottom:1px solid #e2eeeb; padding-bottom:14px }
+.clinical small,.clinical .item p { font-size:13px; color:#59736f }
+.clinical button { color:#006b61; padding:7px 11px; border-radius:8px; font-weight:600; background:#eff8f6 }
+.clinical button:hover:not(:disabled) { background:#dcf2ec }
+.clinical button.accent { background:#00796e; color:#fff; padding-inline:17px }
+.clinical button.accent:hover:not(:disabled) { background:#005e56 }
+.clinical button:disabled { cursor:default; opacity:.5 }
+.clinical input:not([type=checkbox]),.clinical select,.clinical textarea { background:#fff; max-width:100%; border:1px solid #cfdfdb; padding:9px 11px; border-radius:8px; font:inherit; color:inherit; min-width:0 }
+.clinical textarea { resize:vertical; width:100% }
+.clinical .gridchecks { display:grid; grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); gap:10px }
+.clinical .stack { display:grid; gap:14px; min-width:0 }
+.clinical .stack label>input:not([type=checkbox]) { width:100%; display:block; margin-top:5px }
+.clinical .panel { padding:16px; background:#f3f8f8; border-radius:13px }
+.clinical .notice { padding:12px 16px; background:#fff5e5; color:#865111; border-radius:10px }
+.clinical .bubble { border-radius:12px 12px 12px 2px; background:#edf3f6; padding:10px 16px; white-space:pre-wrap; max-width:92%; justify-self:start }
+.clinical .mine { justify-self:end; border-radius:12px 12px 2px; background:#dcf4eb; color:#104e41 }
+.clinical .thread { max-height:360px; overflow:auto; padding-right:6px }
+.clinical h3 { font-size:16px }
+@media(max-width:620px) { .clinical .tools>* { max-width:100% } .clinical .item .tools { gap:3px } .clinical button {padding:7px 8px} }
