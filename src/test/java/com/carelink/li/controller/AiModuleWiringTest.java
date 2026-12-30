@@ -8,6 +8,7 @@ import com.carelink.li.port.EmrSummaryPort;
 import com.carelink.li.port.ExamExecutionWritebackPort;
 import com.carelink.li.service.DiagnosisAdviceService;
 import com.carelink.li.service.ExamAssignService;
+import com.carelink.li.service.PrescriptionAdviceService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -30,6 +31,8 @@ class AiModuleWiringTest {
         assertThat(context.getBean(DiagnosisAdviceService.class)).isNotNull();
         assertThat(context.getBean(ExamAssignController.class)).isNotNull();
         assertThat(context.getBean(DiagnosisAdviceController.class)).isNotNull();
+        assertThat(context.getBean(PrescriptionAdviceService.class)).isNotNull();
+        assertThat(context.getBean(PrescriptionAdviceController.class)).isNotNull();
         assertThat(context.getBean(AiStructuredPort.class)).isNotNull();
         assertThat(context.getBean(EmrSummaryPort.class)).isNotNull();
         assertThat(context.getBean(ExamExecutionWritebackPort.class)).isNotNull();
