@@ -1,5 +1,7 @@
 package com.carelink.li.dto.ai;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.util.List;
 
 /**
@@ -10,6 +12,7 @@ public record DiagnosisAiInput(List<ResultItem> results,
                                String patientSummary,
                                String allergyStatus) {
 
-    public record ResultItem(String name, String value, String reference) {
+    public record ResultItem(String name, String value,
+                             @JsonInclude(JsonInclude.Include.NON_EMPTY) String reference) {
     }
 }

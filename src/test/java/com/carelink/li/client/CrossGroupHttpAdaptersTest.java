@@ -7,6 +7,7 @@ import com.carelink.li.dto.PaymentCloseRequest;
 import com.carelink.li.dto.PaymentCreateRequest;
 import com.carelink.li.dto.PaymentRefundRequest;
 import com.carelink.li.dto.PharmacyStatusWriteback;
+import com.carelink.li.dto.ai.DiagnosisAiInput;
 import com.carelink.li.dto.ref.DoctorBriefView;
 import com.carelink.li.dto.ref.PharmacyCheckInView;
 import com.carelink.li.dto.ref.PrescriptionView;
@@ -59,6 +60,28 @@ class CrossGroupHttpAdaptersTest {
     @AfterEach
     void stopServer() {
         server.stop(0);
+    }
+
+    @Test
+    void diagnosisSendsReferenceOnlyWhenProvided() throws Exception {
+        properties.getAi().setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
+        properties.getAi().setServiceToken("test-ai-token");
+        reply.set(json("{\"output\":{\"diagnosisAdvice\":\"待复核\",\"evidence\":\"测试\",\"missingFields\":[]}}"));
+        var input = new DiagnosisAiInput(List.of(
+                new DiagnosisAiInput.ResultItem("胸部CT", "影像描述", null),
+                new DiagnosisAiInput.ResultItem("血常规", "检验结果", ""),
+                new DiagnosisAiInput.ResultItem("测试指标", "5", "1-10")
+        ), "联调", "测试摘要", "NONE_KNOWN");
+
+        new HttpAiStructuredAdapter(properties, mapper).invoke("test-request", "DIAGNOSIS", input);
+
+        var results = mapper.readTree(body.get()).at("/input/results");
+        assertThat(results.size()).isEqualTo(3);
+        assertThat(results.get(0).has("reference")).isFalse();
+        assertThat(results.get(1).has("reference")).isFalse();
+        assertThat(results.get(2).get("reference").asText()).isEqualTo("1-10");
+        assertThat(results.get(0).get("name").asText()).isEqualTo("胸部CT");
+        assertThat(results.get(0).get("value").asText()).isEqualTo("影像描述");
     }
 
     @Test
