@@ -40,7 +40,8 @@ onMounted(() => load())
       <button class="cl-button secondary" :disabled="loading" @click="load(page)">刷新</button>
     </header>
     <section class="cl-card pay-card">
-      <p class="pay-hint">这里显示当前账号的全部缴费单，含代办费用。医生开单后可刷新查看。</p>
+      <p class="pay-hint">这里显示当前账号的全部缴费单，含代办费用。处方需先到药房签到，审方建单后可缴费。</p>
+      <RouterLink class="pay-link" to="/orders">前往我的挂号，查看处方与药房签到 →</RouterLink>
       <div class="pay-lookup-form">
         <select v-model="type" aria-label="费用类型" @change="load()">
           <option value="">全部费用</option>

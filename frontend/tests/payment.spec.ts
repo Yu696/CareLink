@@ -65,7 +65,7 @@ test('首页进入缴费中心，按类型与状态查到本账号挂号单', as
 })
 
 for (const exam of [true, false]) {
-  test((exam ? '检查分项' : '处方整单') + '缴费后手动签到，失败可重试', async ({page}) => {
+  test(exam ? '检查分项缴费后手动签到，失败可重试' : '处方付费后不再重复签到', async ({page}) => {
     await login(page, 'demo_patient', process.env.CARELINK_DEMO_PASSWORD!)
     const order = {payOrderNo:'TEST', bizType:exam ? 'EXAM_ORDER' : 'PRESCRIPTION', bizOrderNo:'B1',
       title:'测试缴费', amount:20, paidAmount:0, refundedAmount:0, status:'PENDING_PAYMENT',
@@ -85,17 +85,50 @@ for (const exam of [true, false]) {
     })
     await page.goto('/pay/TEST')
     await page.getByRole('button', {name:/确认模拟支付/}).click()
-    const buttons = page.getByRole('button', {name:exam ? '检查签到' : '取药签到'})
-    await expect(buttons).toHaveCount(exam ? 2 : 1)
+    if (!exam) {
+      await expect(page.getByText('支付已完成，无需再次支付。')).toBeVisible()
+      await expect(page.getByRole('button',{name:/签到/})).toHaveCount(0)
+      expect(paths).toEqual([])
+      return
+    }
+    const buttons = page.getByRole('button', {name:'检查签到'})
+    await expect(buttons).toHaveCount(2)
     expect(paths).toEqual([])
     await buttons.last().click()
     await expect(page.getByText('重新签到')).toBeVisible()
     await page.getByText('重新签到').click()
     await expect(page.getByText(/已签到 ·/)).toBeVisible()
-    await expect(buttons).toHaveCount(exam ? 1 : 0)
-    expect(paths).toEqual(Array(2).fill(exam ? 'POST?sourceId=502' : 'POST'))
+    await expect(buttons).toHaveCount(1)
+    expect(paths).toEqual(Array(2).fill('POST?sourceId=502'))
   })
 }
+
+test('门诊开方后本人签到，药房建单后才能缴费', async ({page}) => {
+  await login(page, 'demo_patient', process.env.CARELINK_DEMO_PASSWORD!)
+  const rx = {prescriptionNo:'RX-301', pharmacyStatus:'CONFIRMED', totalAmount:20}
+  let count = 0
+  await page.route('**/api/v1/registration/orders/307**', route => {
+    const path = new URL(route.request().url()).pathname
+    let data: unknown = {registrationId:'307',status:'VISITED',patientId:'2001',payStatus:'PAID',registrationFee:10}
+    if (path.endsWith('/prescriptions')) data=[rx]
+    if (path.endsWith('/prescriptions/RX-301/check-in') && route.request().method()==='POST') {
+      count++
+      rx.pharmacyStatus='CHECKED_IN'
+      data={checkInStatus:'CHECKED_IN',checkedInAt:'2026-12-30T01:00:00Z'}
+    }
+    return route.fulfill({json:{code:200,data}})
+  })
+  await page.goto('/orders/307')
+  await expect(page.getByText('处方 RX-301')).toBeVisible()
+  await expect(page.getByText('缴纳药费')).toHaveCount(0)
+  await page.getByRole('button',{name:'药房签到',exact:true}).click()
+  await expect(page.getByText('已签到，等待药师处理')).toBeVisible()
+  await expect(page.getByRole('button',{name:'药房签到'})).toHaveCount(0)
+  expect(count).toBe(1)
+  Object.assign(rx,{pharmacyStatus:'WAIT_PAY',payOrderNo:'BILL-1',payStatus:'PENDING_PAYMENT'})
+  await page.getByText('刷新处方').click()
+  await expect(page.getByText('缴纳药费')).toHaveAttribute('href','/pay/BILL-1')
+})
 
 test('挂号订单进入收银台、模拟支付后回挂号详情并展示结果，刷新可恢复（桌面 1440px）', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })

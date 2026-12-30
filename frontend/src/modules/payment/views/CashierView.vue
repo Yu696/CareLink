@@ -222,7 +222,7 @@ onMounted(loadPayment)
         </div>
       </section>
 
-      <PatientCheckIn v-if="payment.status === 'PAID' && ['EXAM_ORDER','PRESCRIPTION'].includes(payment.bizType)"
+      <PatientCheckIn v-if="payment.status === 'PAID' && payment.bizType === 'EXAM_ORDER'"
                       :key="payment.payOrderNo" :payment="payment" />
       <section v-if="registrationPending" class="cl-card pay-notice" role="status">
         <h3>缴费成功，挂号状态待确认</h3>

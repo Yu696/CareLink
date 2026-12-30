@@ -87,7 +87,7 @@ onMounted(() => { void loadPatient(); void loadNotices() })
           <div><b>{{o.departmentName}} · {{o.doctorName}}</b><p>{{new Date(o.startTime).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}}</p></div>
           <span class="badge">{{labels[o.status] || o.status}}</span>
           <RouterLink v-if="o.status==='PENDING_PAYMENT' && o.payOrderNo && has('/pay/:payOrderNo')" :to="{path:'/pay/'+o.payOrderNo,query:{registrationId:o.registrationId}}">去缴费</RouterLink>
-          <RouterLink v-else-if="has('/orders/:registrationId')" :to="'/orders/'+o.registrationId">详情</RouterLink>
+          <RouterLink v-else-if="has('/orders/:registrationId')" :to="'/orders/'+o.registrationId">{{ ['CHECKED_IN','VISITED'].includes(o.status) ? '处方与药房签到' : '详情' }}</RouterLink>
         </div>
       </section>
       <section class="cl-card">

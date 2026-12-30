@@ -13,6 +13,38 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PatientCheckInServiceTest {
     @Test
+    void prescriptionBeforeBillingRequiresMatchingConfirmedVisit() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var requests = new ConcurrentLinkedQueue<String>();
+        var state = new AtomicReference<>("CONFIRMED");
+        server.createContext("/api/inpatient/v1/", exchange -> {
+            boolean post = exchange.getRequestMethod().equals("POST");
+            requests.add(exchange.getRequestMethod()+" "+exchange.getRequestURI()+" "+exchange.getRequestHeaders().getFirst("Authorization"));
+            String body = post ? """
+                    {"code":200,"data":{"prescriptionNo":"RX-3","patientId":"5","registrationId":"7","checkInStatus":"CHECKED_IN","checkedInAt":"2026-12-29T01:00:00Z"}}
+                    """ : """
+                    {"code":200,"data":[{"prescriptionNo":"RX-3","patientId":"5","registrationId":"7","pharmacyStatus":"%s","totalAmount":23.50}]}
+                    """.formatted(state.get());
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (var out = exchange.getResponseBody()) { out.write(bytes); }
+        });
+        server.start();
+        try {
+            var service = new PatientCheckInService(new ObjectMapper(), "http://127.0.0.1:"+server.getAddress().getPort());
+            assertEquals("CHECKED_IN", service.checkInRx(7L,5L,"RX-3","Bearer demo").checkInStatus());
+            assertEquals("GET /api/inpatient/v1/outpatient-visits/7/prescriptions Bearer demo", requests.remove());
+            assertEquals("POST /api/inpatient/v1/prescriptions/RX-3/check-in Bearer demo", requests.remove());
+            assertThrows(BusinessException.class, () -> service.checkInRx(7L,5L,"RX-4","Bearer demo"));
+            assertThrows(BusinessException.class, () -> service.checkInRx(8L,5L,"RX-3","Bearer demo"));
+            assertThrows(BusinessException.class, () -> service.checkInRx(7L,6L,"RX-3","Bearer demo"));
+            state.set("REVIEWED");
+            assertThrows(BusinessException.class, () -> service.checkInRx(7L,5L,"RX-3","Bearer demo"));
+            assertTrue(requests.stream().allMatch(x -> x.startsWith("GET ")));
+        } finally { server.stop(0); }
+    }
+
+    @Test
     void forwardsPatientAndStableKeyAndValidatesReceipts() throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var requests = new ConcurrentLinkedQueue<String>();

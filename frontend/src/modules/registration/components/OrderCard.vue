@@ -47,6 +47,8 @@ const statusClass = computed(() => {
       </div>
       <div class="reg-tools">
         <RouterLink class="reg-btn outline" :to="'/orders/' + order.registrationId">查看详情</RouterLink>
+        <RouterLink v-if="['CHECKED_IN','VISITED'].includes(order.status)" class="reg-btn primary"
+                    :to="'/orders/' + order.registrationId">处方与药房签到</RouterLink>
         <RouterLink v-if="order.status === 'PENDING_PAYMENT' && order.payOrderNo" class="reg-btn primary"
                     :to="'/pay/' + order.payOrderNo + '?registrationId=' + order.registrationId">去缴费</RouterLink>
         <button v-if="checkable" type="button" class="reg-btn primary" :disabled="busy"

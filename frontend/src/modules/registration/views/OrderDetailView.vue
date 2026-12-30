@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import RescheduleDialog from '../components/RescheduleDialog.vue'
+import PrescriptionPanel from '../components/PrescriptionPanel.vue'
 import { registrationApi } from '../api'
 import {
   canCancelOrder, formatDateTime, label, money, orderStatusLabels, payStatusLabels,
@@ -88,6 +89,8 @@ onMounted(load)
     <p v-if="loading && !order" class="reg-hint">正在加载挂号详情…</p>
     <div v-else-if="!order" class="reg-empty">未找到挂号单</div>
     <template v-else>
+      <PrescriptionPanel v-if="order.registrationId === registrationId && ['CHECKED_IN','VISITED'].includes(order.status)"
+                         :registration-id="order.registrationId" :key="order.registrationId" />
       <section class="reg-card">
         <div class="reg-tools" style="justify-content:space-between">
           <h2>
