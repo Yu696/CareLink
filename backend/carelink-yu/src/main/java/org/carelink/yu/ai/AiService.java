@@ -46,14 +46,19 @@ public class AiService {
         HANDOVER_SUMMARY("汇总交班信息，标清缺失项。","handoverItems shiftCode","summary missingFields[]"),
         ASSIGN("只从 candidates 选取已有 equipmentRef，禁止虚构。负载齐全时选 load 最低者，同负载或负载不全时按候选顺序取首个符合条件者，reason 说明依据。","candidates[]","equipmentRef reason"),
         DIAGNOSIS("仅根据 results 整理待医生复核的建议，evidence 引用已提供的检查项与结果，不补造结果或下确诊结论。reference（参考范围）为可选字段，可以为空或不存在。不要仅因缺少 reference 或其为空而将其加入 missingFields，也不要自行编造参考范围。missingFields 为缺失字段名字符串数组。","results[]","diagnosisAdvice evidence missingFields[]"),
-        PHARMACY_REVIEW("仅整理已给校验结果。aiSuggestion 限 PASS、REJECT、UNCHECKED，诊断、过敏或相互作用校验资料不足时必须为 UNCHECKED。aiRemark 不超过 1000 字，warnings 为字符串数组，药师最终复核。","items[]","aiSuggestion aiRemark warnings[]");
+        PHARMACY_REVIEW("""
+                仅整理已给校验结果。aiSuggestion 限 PASS、REJECT、UNCHECKED，诊断、过敏或相互作用校验资料不足时必须为 UNCHECKED。
+                interactions 字段存在且为空数组，表示已完成相互作用校验且未发现已知相互作用，应作为有效校验结果，不要仅因此返回 UNCHECKED。
+                仅当 interactions 缺失、为 null，或输入明确说明未完成相互作用校验时，才属于相互作用校验资料不足。
+                aiRemark 不超过 1000 字，warnings 为字符串数组，药师最终复核。
+                ""","items[]","aiSuggestion aiRemark warnings[]");
 
         final String prompt,inputs,outputs;
         Scene(String p,String in,String out) { prompt=p; inputs=in; outputs=out; }
         String version() {
             return name().toLowerCase(Locale.ROOT) + switch (this) {
-                case DIAGNOSIS, TRIAGE_EXTRACT -> "-v3";
-                case TRIAGE_RISK, TRIAGE_FOLLOWUP, EMR_GENERATION, ASSIGN, PHARMACY_REVIEW -> "-v2";
+                case DIAGNOSIS, TRIAGE_EXTRACT, PHARMACY_REVIEW -> "-v3";
+                case TRIAGE_RISK, TRIAGE_FOLLOWUP, EMR_GENERATION, ASSIGN -> "-v2";
                 default -> "-v1";
             };
         }

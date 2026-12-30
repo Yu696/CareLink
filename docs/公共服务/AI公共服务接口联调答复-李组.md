@@ -92,13 +92,13 @@
 
 ## 2. 提示词
 
-公共服务维护场景提示词。诊断建议使用 diagnosis-v3，设备分配和审方沿用 v2。诊断建议附带 JSON 示例，要求 diagnosisAdvice 和 evidence 各为一个字符串。请求仍使用 schemaVersion "1"。
+公共服务维护场景提示词。诊断建议和审方使用 v3，设备分配使用 v2。诊断建议附带 JSON 示例，要求 diagnosisAdvice 和 evidence 各为一个字符串。请求仍使用 schemaVersion "1"。
 
 | 场景 | 现有提示词 |
 | --- | --- |
 | ASSIGN | 只从 candidates 选取已有 equipmentRef，禁止虚构。负载齐全时选 load 最低者，同负载或负载不全时按候选顺序取首个符合条件者，reason 说明依据。 |
 | DIAGNOSIS | 仅根据 results 整理待医生复核的建议，evidence 引用已提供的检查项与结果，不补造结果或下确诊结论。missingFields 为缺失字段名字符串数组。 |
-| PHARMACY_REVIEW | 仅整理已给校验结果。aiSuggestion 限 PASS、REJECT、UNCHECKED，诊断、过敏或相互作用校验资料不足时必须为 UNCHECKED。aiRemark 不超过 1000 字，warnings 为字符串数组，药师最终复核。 |
+| PHARMACY_REVIEW | 仅整理已给校验结果。aiSuggestion 限 PASS、REJECT、UNCHECKED，诊断、过敏或相互作用校验资料不足时必须为 UNCHECKED。interactions 字段存在且为空数组，表示已完成相互作用校验且未发现已知相互作用，应作为有效校验结果，不要仅因此返回 UNCHECKED。仅当 interactions 缺失、为 null，或输入明确说明未完成相互作用校验时，才属于相互作用校验资料不足。aiRemark 不超过 1000 字，warnings 为字符串数组，药师最终复核。 |
 
 ## 3. 成功响应
 
@@ -154,7 +154,7 @@ HTTP 200 时从 `data.output` 读取业务字段。示例对应第 1 节，版�
   "data": {
     "requestId": "li-rx-001",
     "modelVersion": "deepseek-flash",
-    "promptVersion": "pharmacy_review-v2",
+    "promptVersion": "pharmacy_review-v3",
     "output": {
       "aiSuggestion": "UNCHECKED",
       "aiRemark": "相互作用提示未说明实际合用情况，需药师复核。",
@@ -171,7 +171,7 @@ HTTP 200 时从 `data.output` 读取业务字段。示例对应第 1 节，版�
 
 - ASSIGN 的 equipmentRef 必须来自候选集合。李组在分配前再次确认设备可用，失败时按本地队列规则分配。
 - DIAGNOSIS 的 evidence 是字符串，missingFields 是字符串数组。李组确认检查结果齐全后再调用，失败保留原始结果供医生复核。
-- PHARMACY_REVIEW 的 aiSuggestion 仅允许 PASS、REJECT、UNCHECKED。aiRemark 最多 1000 个字符，warnings 为字符串数组。缺少非空 diagnoses、非空 allergyStatus 或 interactions 数组时，仅接受 UNCHECKED，其他建议返回 422。李组仍须校验资料是否真实完整，由药师作最终决定。
+- PHARMACY_REVIEW 的 aiSuggestion 仅允许 PASS、REJECT、UNCHECKED。aiRemark 最多 1000 个字符，warnings 为字符串数组。`interactions: []` 表示已完成相互作用校验且未发现已知相互作用，应作为有效校验结果。缺少非空 diagnoses、非空 allergyStatus 或 interactions 数组时，仅接受 UNCHECKED，其他建议返回 422。李组仍须校验资料是否真实完整，由药师作最终决定。
 
 ## 4. 失败状态码与响应体
 

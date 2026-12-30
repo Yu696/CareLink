@@ -326,7 +326,8 @@ class YuWorkspaceTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.output.evidence").value("演示项"))
                 .andExpect(jsonPath("$.data.promptVersion").value("diagnosis-v3"));
         liRequest("PHARMACY_REVIEW",Map.of("items",List.of(Map.of("drugName","demo"))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.output.aiSuggestion").value("UNCHECKED"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.promptVersion").value("pharmacy_review-v3"))
+                .andExpect(jsonPath("$.data.output.aiSuggestion").value("UNCHECKED"));
         for (String marker:List.of("bad-enum","long-note","bad-json","force-pass"))
             liRequest("PHARMACY_REVIEW",Map.of("items",List.of(Map.of("drugName",marker))))
                     .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value(46001));

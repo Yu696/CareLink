@@ -89,4 +89,24 @@ class AiFormatRetryTest {
                 e -> assertThat(e.code()).isEqualTo(ErrorCode.INVALID));
         verifyNoInteractions(client);
     }
+
+    @Test void pharmacyReviewTreatsEmptyInteractionsAsCompletedCheck() throws Exception {
+        var req = request("PHARMACY_REVIEW", """
+                {"items":[{"drugName":"演示药"}],"diagnoses":["演示诊断"],
+                 "allergyStatus":"无已知过敏","interactions":[]}
+                """);
+        var pass = json.readTree("""
+                {"aiSuggestion":"PASS","aiRemark":"相互作用校验已完成，未发现已知相互作用。","warnings":[]}
+                """);
+        when(client.structured(anyString(),same(req.input()))).thenReturn(pass);
+
+        var result = service.structured(req);
+
+        assertThat(result.promptVersion()).isEqualTo("pharmacy_review-v3");
+        assertThat(result.output()).isEqualTo(pass);
+        verify(client).structured(org.mockito.ArgumentMatchers.argThat(prompt ->
+                prompt.contains("interactions 字段存在且为空数组")
+                        && prompt.contains("已完成相互作用校验且未发现已知相互作用")
+                        && prompt.contains("不要仅因此返回 UNCHECKED")), same(req.input()));
+    }
 }
