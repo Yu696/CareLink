@@ -458,7 +458,7 @@
         if (force) state.prescriptions.delete(rx);
         state.prescriptionLoading.add(rx);
         renderPrescriptionDetail(q);
-        LiUI.request('/api/li/v1/pharmacy-prescriptions/' + encodeURIComponent(rx))
+        LiUI.request('/api/li/v1/pharmacy-queue/prescriptions/' + encodeURIComponent(rx))
             .then(function (result) {
                 state.prescriptions.set(rx, {ok: true, data: result.data || {}});
             })

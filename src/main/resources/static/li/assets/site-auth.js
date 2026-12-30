@@ -9,8 +9,8 @@
     var site = siteForPage();
     var cookieName = site === 'PHARMACY' ? 'carelink_pharmacy_session' : 'carelink_exam_session';
     var loginUrl = 'http://101.132.170.185/login';
-    var homePath = site === 'PHARMACY' ? '/pharmacy/index.html?v=20261230b' : '/exam/index.html?v=20261230b';
-    var equipmentPath = '/equipment/index.html?v=20261230b';
+    var homePath = site === 'PHARMACY' ? '/pharmacy/index.html?v=20261230c' : '/exam/index.html?v=20261230c';
+    var equipmentPath = '/equipment/index.html?v=20261230c';
 
     function rolesOf(account) {
         return account && Array.isArray(account.roles) ? account.roles : [];

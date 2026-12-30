@@ -42,7 +42,7 @@ class PharmacyPrescriptionControllerTest {
                         "口服，每次 0.5g，每日 3 次", new BigDecimal("2"),
                         new BigDecimal("18.50"), new BigDecimal("37.00")))));
 
-        mvc.perform(get("/api/li/v1/pharmacy-prescriptions/RX1"))
+        mvc.perform(get("/api/li/v1/pharmacy-queue/prescriptions/RX1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.prescriptionNo").value("RX1"))
@@ -60,7 +60,7 @@ class PharmacyPrescriptionControllerTest {
         when(service.get("missing"))
                 .thenThrow(new BizException(ErrorCode.NOT_FOUND, "处方不存在: missing"));
 
-        mvc.perform(get("/api/li/v1/pharmacy-prescriptions/missing"))
+        mvc.perform(get("/api/li/v1/pharmacy-queue/prescriptions/missing"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(404))
                 .andExpect(jsonPath("$.message").value("处方不存在: missing"));

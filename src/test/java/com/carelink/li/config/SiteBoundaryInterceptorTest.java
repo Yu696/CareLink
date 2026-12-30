@@ -20,7 +20,7 @@ class SiteBoundaryInterceptorTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertFalse(interceptor.preHandle(request, response, new Object()));
-        assertEquals("/pharmacy/index.html?v=20261230b", response.getRedirectedUrl());
+        assertEquals("/pharmacy/index.html?v=20261230c", response.getRedirectedUrl());
     }
 
     @Test
@@ -29,7 +29,7 @@ class SiteBoundaryInterceptorTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertFalse(interceptor.preHandle(request, response, new Object()));
-        assertEquals("/exam/index.html?v=20261230b", response.getRedirectedUrl());
+        assertEquals("/exam/index.html?v=20261230c", response.getRedirectedUrl());
     }
 
     @Test
