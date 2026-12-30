@@ -1,6 +1,5 @@
 package com.carelink.li.controller;
 
-import com.carelink.li.dto.DiagnosisAdviceResponse;
 import com.carelink.li.dto.ExamAssignRequest;
 import com.carelink.li.dto.ExamAssignResponse;
 import com.carelink.li.service.DiagnosisAdviceService;
@@ -15,13 +14,14 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {"DB_PASSWORD=unit-test-only"})
+@SpringBootTest(properties = {"DB_PASSWORD=unit-test-only", "CARELINK_LI_INBOUND_SERVICE_TOKEN=ai-test-token"})
 @AutoConfigureMockMvc
 class AiModuleControllerTest {
 
@@ -52,16 +52,11 @@ class AiModuleControllerTest {
     }
 
     @Test
-    void diagnosisAdviceReturnsUnifiedEnvelope() throws Exception {
-        when(diagnosisAdviceService.getOrGenerate("7001"))
-                .thenReturn(new DiagnosisAdviceResponse("9", "7001", "请医生复核", "血常规",
-                        "NONE_KNOWN", "READY"));
-
+    void diagnosisAdviceRequiresServiceTokenAndGrant() throws Exception {
         mockMvc.perform(get("/internal/li/v1/exam-orders/7001/diagnosis-advice")
                         .header("X-Request-Id", "trace-diag"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.data.adviceId").value("9"))
-                .andExpect(jsonPath("$.data.status").value("READY"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
+        verifyNoInteractions(diagnosisAdviceService);
     }
 }

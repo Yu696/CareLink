@@ -22,7 +22,7 @@ import java.text.ParseException;
 import java.time.Clock;
 import java.util.Base64;
 
-/** 仅供 LI-EXAM-02/03/04 在服务身份通过后调用。信任锚只取自本机配置。 */
+/** 供 LI-EXAM-02/03/04 与 LI-AI-01 在服务身份通过后调用。信任锚只取自本机配置。 */
 @Component
 public final class ExamReadGrant {
     private static final ObjectMapper JSON = new ObjectMapper()

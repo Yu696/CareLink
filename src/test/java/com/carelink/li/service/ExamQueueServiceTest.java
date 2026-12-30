@@ -18,6 +18,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -37,7 +38,7 @@ class ExamQueueServiceTest {
     private final ExamExecution task = new ExamExecution();
     private final ExamQueue queue = new ExamQueue();
     private final ExamWorkflowGuard guard = new ExamWorkflowGuard(service,line,locks,client,replay,
-            new InternalServiceAuth("test"));
+            new InternalServiceAuth("test"), new ExamReadGrant("", "", Clock.systemUTC()));
     private final Device idle = new Device(11,31,20,"IDLE","CT1");
     private final Instant checked = Instant.parse("2026-12-21T06:02:00Z");
 

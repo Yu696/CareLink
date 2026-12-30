@@ -30,16 +30,18 @@ public class ExamWorkflowGuard {
     private final ExamWorkstationClient client;
     private final IdempotencyService replay;
     private final InternalServiceAuth serviceAuth;
+    private final ExamReadGrant grants;
 
     public ExamWorkflowGuard(ExamQueueService queue, ExamLineMapper line, ExamTaskLockMapper locks,
              ExamWorkstationClient client, IdempotencyService replay,
-             InternalServiceAuth serviceAuth) {
+             InternalServiceAuth serviceAuth, ExamReadGrant grants) {
         this.queue = queue;
         this.line = line;
         this.locks = locks;
         this.client = client;
         this.replay = replay;
         this.serviceAuth = serviceAuth;
+        this.grants = grants;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -101,6 +103,9 @@ public class ExamWorkflowGuard {
         // 仅受控的站内整单提交可以调用生成服务。外部读取仍走原服务身份和患者授权。
         if (ExamDeskService.submitting(request, id(order))) return;
         serviceAuth.require(request);
+        // 控制器已解析 Grant 时沿用 examReadScope；未接入时在此补解析，避免外部读取直接 403。
+        if (!(request.getAttribute("examReadScope") instanceof ReadScope))
+            grants.authorize(request);
         if (!(request.getAttribute("examReadScope") instanceof ReadScope scope))
             throw new BizException(ErrorCode.FORBIDDEN);
         if (!line.authorizedOrder(id(order),scope.registrationId(),scope.patientId()))
